@@ -244,7 +244,8 @@ private fun VersionHunterApp() {
                                         .apply()
                                 },
                                 onDownload = { startDownload(context, item) },
-                                onOpen = { openUrl(context, item.pageUrl) }
+                                onOpen = { openUrl(context, item.pageUrl) },
+                                onShare = { shareUrl(context, item.pageUrl, item.name) }
                             )
                         }
                     }
@@ -259,7 +260,9 @@ private fun VersionHunterApp() {
                                     .putStringSet("favorites", favorites)
                                     .putString("favorite_items", saveFavoriteItems(favoriteItems))
                                     .apply()
-                            }, { startDownload(context, item) }) { openUrl(context, item.pageUrl) }
+                            }, { startDownload(context, item) }, { openUrl(context, item.pageUrl) }) {
+                                shareUrl(context, item.pageUrl, item.name)
+                            }
                         }
                     }
                     if (favoriteItems.isEmpty()) Text("Добавляйте релизы в избранное на вкладке «Поиск».")
@@ -330,7 +333,7 @@ private fun VersionHunterApp() {
 }
 
 @Composable
-private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> Unit, onDownload: () -> Unit, onOpen: () -> Unit) {
+private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> Unit, onDownload: () -> Unit, onOpen: () -> Unit, onShare: () -> Unit) {
     val context = LocalContext.current
     var showChangelog by remember(item.pageUrl, item.version) { mutableStateOf(false) }
     Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
@@ -350,6 +353,7 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onDownload, enabled = item.downloadUrl.isNotBlank()) { Icon(Icons.Default.Download, null); Spacer(Modifier.width(4.dp)); Text("Скачать") }
                 OutlinedButton(onClick = onOpen) { Text("Открыть") }
+                TextButton(onClick = onShare) { Icon(Icons.Default.Share, null); Text("Поделиться") }
                 TextButton(onClick = { openUrl(context, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal") }
             }
             if (item.changelog.isNotBlank()) {
@@ -551,6 +555,15 @@ private fun startDownload(context: Context, item: AppRelease) {
         .setAllowedOverMetered(true)
         .setAllowedOverRoaming(false)
     (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+}
+private fun shareUrl(context: Context, url: String, title: String) {
+    if (url.isBlank()) return
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, "$title\\n$url")
+    }
+    runCatching { context.startActivity(Intent.createChooser(intent, "Поделиться ссылкой")) }
 }
 private fun openUrl(context: Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
