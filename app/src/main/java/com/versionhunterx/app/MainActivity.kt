@@ -87,6 +87,8 @@ private fun VersionHunterApp() {
     var installWarning by remember { mutableStateOf("") }
     var installedApps by remember { mutableStateOf(listOf<InstalledAppRow>()) }
     var appFilter by remember { mutableStateOf("") }
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateStatuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     LaunchedEffect(tab) {
         if (tab == 3) {
@@ -283,6 +285,17 @@ private fun VersionHunterApp() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { exportFavoritesLauncher.launch("VersionHunterX-favorites.json") }) { Text("Экспорт") }
                         OutlinedButton(onClick = { importFavoritesLauncher.launch(arrayOf("application/json", "text/*")) }) { Text("Импорт") }
+                        Button(enabled = favoriteItems.isNotEmpty() && !updateChecking, onClick = {
+                            scope.launch {
+                                updateChecking = true
+                                updateStatuses = withContext(Dispatchers.IO) { checkFavoriteUpdates(favoriteItems, token) }
+                                updateChecking = false
+                            }
+                        }) { Text(if (updateChecking) "Проверка…" else "Обновления") }
+                    }
+                    updateStatuses.forEach { (url, status) ->
+                        val appName = favoriteItems.firstOrNull { it.pageUrl == url }?.name ?: url
+                        Text("$appName: $status", style = MaterialTheme.typography.bodySmall)
                     }
                     LazyColumn {
                         items(favoriteItems) { item ->
@@ -715,6 +728,24 @@ private fun startDownload(context: Context, item: AppRelease, wifiOnly: Boolean)
         .putString("download_meta_$id", JSONObject().put("sha256", item.sha256).put("title", "${item.name} ${item.version}").toString())
         .apply()
 }
+private suspend fun checkFavoriteUpdates(items: List<AppRelease>, token: String): Map<String, String> = withContext(Dispatchers.IO) {
+    items.filter { it.source.contains("GitHub") }.associate { item ->
+        val result = runCatching {
+            val uri = Uri.parse(item.pageUrl)
+            val parts = uri.pathSegments
+            if (parts.size < 2) return@runCatching "Не удалось определить репозиторий"
+            val owner = parts[0]; val repoName = parts[1]
+            val latest = requestJson("https://api.github.com/repos/$owner/$repoName/releases/latest", token).optString("tag_name")
+            when {
+                latest.isBlank() -> "Нет опубликованных релизов"
+                latest.equals(item.version, true) -> "Установлена последняя версия ($latest)"
+                else -> "Доступна версия $latest (сохранено: ${item.version})"
+            }
+        }.getOrElse { "Ошибка проверки: ${it.message ?: "нет ответа"}" }
+        item.pageUrl to result
+    }
+}
+
 private fun loadInstalledApps(context: Context): List<InstalledAppRow> = runCatching {
     val pm = context.packageManager
     @Suppress("DEPRECATION")
