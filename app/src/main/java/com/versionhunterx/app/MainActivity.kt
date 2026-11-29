@@ -34,6 +34,8 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
 
+private data class DownloadRow(val id: Long, val title: String, val status: Int, val downloaded: Long, val total: Long)
+
 private data class AppRelease(
     val name: String,
     val version: String,
@@ -63,6 +65,7 @@ private fun VersionHunterApp() {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(listOf<AppRelease>()) }
     var loading by remember { mutableStateOf(false) }
+    var downloadRows by remember { mutableStateOf(listOf<DownloadRow>()) }
     var message by remember { mutableStateOf("Ищите приложения и APK в открытых репозиториях") }
     var source by remember { mutableStateOf("Все источники") }
     var tab by remember { mutableStateOf(0) }
@@ -75,6 +78,15 @@ private fun VersionHunterApp() {
     var token by remember { mutableStateOf(prefs.getString("github_token", "") ?: "") }
     var showSettings by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+
+    LaunchedEffect(tab) {
+        if (tab == 2) {
+            while (true) {
+                downloadRows = withContext(Dispatchers.IO) { readDownloads(context) }
+                kotlinx.coroutines.delay(1200)
+            }
+        }
+    }
 
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -242,8 +254,38 @@ private fun VersionHunterApp() {
                     if (favoriteItems.isEmpty()) Text("Добавляйте релизы в избранное на вкладке «Поиск».")
                 } else if (tab == 2) {
                     Text("Загрузки", style = MaterialTheme.typography.titleLarge)
-                    Text("Файлы сохраняются системным загрузчиком в папку Download. Статус и управление доступны в уведомлениях Android.")
-                    Button(onClick = { openUrl(context, "content://downloads/my_downloads") }) { Text("Открыть загрузки") }
+                    Text("Состояние загрузок Android обновляется автоматически.")
+                    Button(onClick = { openUrl(context, "content://downloads/my_downloads") }) { Text("Открыть папку загрузок") }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(downloadRows) { row ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(row.title, fontWeight = FontWeight.SemiBold)
+                                    val statusText = when (row.status) {
+                                        DownloadManager.STATUS_PENDING -> "Ожидание"
+                                        DownloadManager.STATUS_RUNNING -> "Загрузка"
+                                        DownloadManager.STATUS_PAUSED -> "Приостановлено"
+                                        DownloadManager.STATUS_SUCCESSFUL -> "Завершено"
+                                        DownloadManager.STATUS_FAILED -> "Ошибка"
+                                        else -> "Неизвестно"
+                                    }
+                                    Text(statusText, style = MaterialTheme.typography.bodySmall)
+                                    if (row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PAUSED) {
+                                        val progress = if (row.total > 0) row.downloaded.toFloat() / row.total.toFloat() else 0f
+                                        LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                                        Text(if (row.total > 0) "${(progress * 100).toInt()}%" else "Получение данных…")
+                                    }
+                                    if (row.status == DownloadManager.STATUS_PENDING || row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PAUSED) {
+                                        TextButton(onClick = {
+                                            (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(row.id)
+                                            downloadRows = downloadRows.filterNot { it.id == row.id }
+                                        }) { Text("Отменить") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (downloadRows.isEmpty()) Text("Пока нет загрузок.")
                 } else {
                     Text("Приложения", style = MaterialTheme.typography.titleLarge)
                     Text("Список установленных приложений и управление ими появятся в следующем обновлении.")
@@ -397,6 +439,28 @@ private fun requestArray(url: String): org.json.JSONArray {
     connection.readTimeout = 15000
     connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
     return connection.inputStream.bufferedReader().use { org.json.JSONArray(it.readText()) }.also { connection.disconnect() }
+}
+private fun readDownloads(context: Context): List<DownloadRow> {
+    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    val cursor = manager.query(DownloadManager.Query())
+    val rows = mutableListOf<DownloadRow>()
+    cursor.use {
+        val idCol = it.getColumnIndex(DownloadManager.COLUMN_ID)
+        val titleCol = it.getColumnIndex(DownloadManager.COLUMN_TITLE)
+        val statusCol = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
+        val downloadedCol = it.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+        val totalCol = it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+        while (it.moveToNext()) {
+            rows += DownloadRow(
+                it.getLong(idCol),
+                it.getString(titleCol) ?: "Файл",
+                it.getInt(statusCol),
+                it.getLong(downloadedCol),
+                it.getLong(totalCol)
+            )
+        }
+    }
+    return rows
 }
 private fun saveFavoriteItems(items: List<AppRelease>): String {
     val array = org.json.JSONArray()
