@@ -77,6 +77,7 @@ private fun VersionHunterApp() {
     var onlyRecent by remember { mutableStateOf("Любая дата") }
     var sort by remember { mutableStateOf("Дата") }
     var apkArch by remember { mutableStateOf(prefs.getString("apk_arch", "Любая архитектура") ?: "Любая архитектура") }
+    var resultsLimit by remember { mutableStateOf(prefs.getInt("results_limit", 8)) }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) }
     var favoriteItems by remember { mutableStateOf(loadFavoriteItems(prefs.getString("favorite_items", "[]") ?: "[]")) }
     var recents by remember { mutableStateOf(prefs.getStringSet("recent", emptySet())?.toList() ?: emptyList()) }
@@ -186,7 +187,7 @@ private fun VersionHunterApp() {
                                         loading = true
                                         scope.launch {
                                             try {
-                                                val found = searchSources(query.trim(), source, token, apkArch)
+                                                val found = searchSources(query.trim(), source, token, apkArch, resultsLimit)
                                                 results = found
                                                 message = if (found.isEmpty()) "Ничего не найдено. Попробуйте другой запрос." else "Найдено релизов: ${found.size}"
                                                 recents = (listOf(query.trim()) + recents).distinct().take(12)
@@ -450,6 +451,15 @@ private fun VersionHunterApp() {
                             singleLine = true
                         )
                         Text("Токен хранится локально. Не отправляйте его другим людям.", style = MaterialTheme.typography.bodySmall)
+                        var limitMenu by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { limitMenu = true }) { Text("Проектов на источник: $resultsLimit") }
+                            DropdownMenu(expanded = limitMenu, onDismissRequest = { limitMenu = false }) {
+                                listOf(5, 8, 15, 30).forEach { count ->
+                                    DropdownMenuItem(text = { Text("$count проектов") }, onClick = { resultsLimit = count; prefs.edit().putInt("results_limit", count).apply(); limitMenu = false })
+                                }
+                            }
+                        }
                     }
                 },
                 confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Готово") } }
@@ -480,7 +490,7 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
                 Button(onClick = onDownload, enabled = item.downloadUrl.isNotBlank()) { Icon(Icons.Default.Download, null); Spacer(Modifier.width(4.dp)); Text("Скачать") }
                 OutlinedButton(onClick = onOpen) { Text("Открыть") }
                 TextButton(onClick = onShare) { Icon(Icons.Default.Share, null); Text("Поделиться") }
-                TextButton(onClick = { openUrl(context, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal") }
+                TextButton(onClick = { openUrl(context, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal вручную") }
             }
             if (item.changelog.isNotBlank()) {
                 TextButton(onClick = { showChangelog = true }) { Text("Что нового в этой версии") }
@@ -497,7 +507,7 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
     }
 }
 
-private suspend fun searchSources(query: String, selected: String, token: String, apkArch: String): List<AppRelease> = withContext(Dispatchers.IO) {
+private suspend fun searchSources(query: String, selected: String, token: String, apkArch: String, resultsLimit: Int): List<AppRelease> = withContext(Dispatchers.IO) {
     val output = mutableListOf<AppRelease>()
     val exact = Regex("^[^/\\s]+/[^/\\s]+$").matches(query)
     if (selected == "Мои репозитории" && token.isNotBlank()) {
@@ -522,7 +532,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             val repos = if (exact) {
                 org.json.JSONArray().put(requestJson("https://api.github.com/repos/$query", token))
             } else {
-                requestJson("https://api.github.com/search/repositories?q=$encoded&per_page=8", token).optJSONArray("items")
+                requestJson("https://api.github.com/search/repositories?q=$encoded&per_page=$resultsLimit", token).optJSONArray("items")
                     ?: org.json.JSONArray()
             }
             for (i in 0 until repos.length()) {
@@ -558,7 +568,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
     if (!exact && (selected == "Все источники" || selected == "Codeberg")) {
         runCatching {
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val json = requestJson("https://codeberg.org/api/v1/repos/search?q=$encoded&limit=8", "")
+            val json = requestJson("https://codeberg.org/api/v1/repos/search?q=$encoded&limit=$resultsLimit", "")
             val repos = json.optJSONArray("data")
             for (i in 0 until (repos?.length() ?: 0)) {
                 val repo = repos!!.getJSONObject(i)
@@ -571,7 +581,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
     if (!exact && (selected == "Все источники" || selected == "GitLab")) {
         runCatching {
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val json = requestArray("https://gitlab.com/api/v4/projects?search=$encoded&per_page=8")
+            val json = requestArray("https://gitlab.com/api/v4/projects?search=$encoded&per_page=$resultsLimit")
             for (i in 0 until json.length()) {
                 val repo = json.getJSONObject(i)
                 output += AppRelease(repo.optString("path_with_namespace"), "репозиторий", repo.optString("description"),
