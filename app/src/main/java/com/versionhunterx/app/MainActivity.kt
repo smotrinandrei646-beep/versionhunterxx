@@ -34,6 +34,8 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
 
+private data class InstalledAppRow(val label: String, val packageName: String, val version: String, val launchIntent: Intent?)
+
 private data class DownloadRow(val id: Long, val title: String, val status: Int, val downloaded: Long, val total: Long, val verification: String = "")
 
 private data class AppRelease(
@@ -83,14 +85,36 @@ private fun VersionHunterApp() {
     var wifiOnly by remember { mutableStateOf(prefs.getBoolean("wifi_only", false)) }
     var installCandidate by remember { mutableStateOf<DownloadRow?>(null) }
     var installWarning by remember { mutableStateOf("") }
+    var installedApps by remember { mutableStateOf(listOf<InstalledAppRow>()) }
+    var appFilter by remember { mutableStateOf("") }
 
     LaunchedEffect(tab) {
+        if (tab == 3) {
+            installedApps = withContext(Dispatchers.IO) { loadInstalledApps(context) }
+        }
         if (tab == 2) {
             while (true) {
                 downloadRows = withContext(Dispatchers.IO) { readDownloads(context) }
                 kotlinx.coroutines.delay(1200)
             }
         }
+    }
+
+    val exportFavoritesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(saveFavoriteItems(favoriteItems).toByteArray(Charsets.UTF_8)) }
+            message = "Избранное экспортировано."
+        }.onFailure { message = "Ошибка экспорта: ${it.message}" }
+    }
+    val importFavoritesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Файл пуст")
+            val imported = loadFavoriteItems(raw)
+            favoriteItems = (favoriteItems + imported).distinctBy { it.pageUrl }.takeLast(300)
+            favorites = favoriteItems.map { it.pageUrl }.toSet()
+            prefs.edit().putStringSet("favorites", favorites).putString("favorite_items", saveFavoriteItems(favoriteItems)).apply()
+            message = "Импортировано записей: ${imported.size}"
+        }.onFailure { message = "Не удалось импортировать файл: ${it.message}" }
     }
 
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -186,7 +210,7 @@ private fun VersionHunterApp() {
                         Box {
                             OutlinedButton(onClick = { expanded = true }) { Text(source) }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                listOf("Все источники", "GitHub", "Codeberg", "GitLab", "F-Droid").forEach {
+                                listOf("Все источники", "GitHub", "Мои репозитории", "Codeberg", "GitLab", "F-Droid").forEach {
                                     DropdownMenuItem(text = { Text(it) }, onClick = { source = it; expanded = false })
                                 }
                             }
@@ -255,6 +279,10 @@ private fun VersionHunterApp() {
                     }
                 } else if (tab == 1) {
                     Text("Избранное", style = MaterialTheme.typography.titleLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { exportFavoritesLauncher.launch("VersionHunterX-favorites.json") }) { Text("Экспорт") }
+                        OutlinedButton(onClick = { importFavoritesLauncher.launch(arrayOf("application/json", "text/*")) }) { Text("Импорт") }
+                    }
                     LazyColumn {
                         items(favoriteItems) { item ->
                             ReleaseCard(item, true, {
@@ -326,8 +354,27 @@ private fun VersionHunterApp() {
                     }
                     if (downloadRows.isEmpty()) Text("Пока нет загрузок.")
                 } else {
-                    Text("Приложения", style = MaterialTheme.typography.titleLarge)
-                    Text("Список установленных приложений и управление ими появятся в следующем обновлении.")
+                    Text("Установленные приложения", style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(value = appFilter, onValueChange = { appFilter = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Фильтр приложений") })
+                    Text("Открытие, сведения и системное удаление. Удаление подтверждается Android.", style = MaterialTheme.typography.bodySmall)
+                    val filteredApps = installedApps.filter { it.label.contains(appFilter, true) || it.packageName.contains(appFilter, true) }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(filteredApps, key = { it.packageName }) { app ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(app.label, fontWeight = FontWeight.SemiBold)
+                                    Text("${app.packageName} • ${app.version}", style = MaterialTheme.typography.bodySmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (app.launchIntent != null) Button(onClick = { runCatching { context.startActivity(app.launchIntent) } }) { Text("Открыть") }
+                                        OutlinedButton(onClick = { openAppDetails(context, app.packageName) }) { Text("Сведения") }
+                                        TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}"))) } }) { Text("Удалить") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (installedApps.isEmpty()) Text("Список приложений пуст или ещё загружается.")
+                    if (installedApps.isNotEmpty() && filteredApps.isEmpty()) Text("Ничего не найдено.")
                 }
             }
         }
@@ -435,6 +482,22 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
 private suspend fun searchSources(query: String, selected: String, token: String): List<AppRelease> = withContext(Dispatchers.IO) {
     val output = mutableListOf<AppRelease>()
     val exact = Regex("^[^/\\s]+/[^/\\s]+$").matches(query)
+    if (selected == "Мои репозитории" && token.isNotBlank()) {
+        runCatching {
+            val repos = requestArray("https://api.github.com/user/repos?per_page=100&sort=updated", token)
+            for (i in 0 until repos.length()) {
+                val repo = repos.getJSONObject(i); val fullName = repo.optString("full_name")
+                if (query.isNotBlank() && !fullName.contains(query, true) && !repo.optString("description").contains(query, true)) continue
+                val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30")
+                for (j in 0 until minOf(releases.length(), 30)) {
+                    val rel = releases.getJSONObject(j); val assets = rel.optJSONArray("assets")
+                    var apkUrl = ""; var size = "—"; var expectedSha256 = ""
+                    for (k in 0 until (assets?.length() ?: 0)) { val asset = assets!!.getJSONObject(k); if (asset.optString("name").endsWith(".apk", true)) { apkUrl = asset.optString("browser_download_url"); size = formatBytes(asset.optLong("size")); expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US); break } }
+                    output += AppRelease(fullName, rel.optString("tag_name", "release"), repo.optString("description"), rel.optString("published_at").take(10), size, repo.optInt("stargazers_count"), "GitHub • Мои", apkUrl, rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease"), rel.optString("body").take(12000), expectedSha256)
+                }
+            }
+        }
+    }
     if (selected == "Все источники" || selected == "GitHub") {
         runCatching {
             val encoded = URLEncoder.encode(if (exact) "repo:$query" else query, "UTF-8")
@@ -651,6 +714,21 @@ private fun startDownload(context: Context, item: AppRelease, wifiOnly: Boolean)
         .putString("download_meta_$id", JSONObject().put("sha256", item.sha256).put("title", "${item.name} ${item.version}").toString())
         .apply()
 }
+private fun loadInstalledApps(context: Context): List<InstalledAppRow> = runCatching {
+    val pm = context.packageManager
+    @Suppress("DEPRECATION")
+    pm.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA).map { info ->
+        val launch = pm.getLaunchIntentForPackage(info.packageName)
+        val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(info.packageName)
+        val version = runCatching { pm.getPackageInfo(info.packageName, 0).versionName ?: "—" }.getOrDefault("—")
+        InstalledAppRow(label, info.packageName, version, launch)
+    }.sortedBy { it.label.lowercase(Locale.getDefault()) }
+}.getOrDefault(emptyList())
+
+private fun openAppDetails(context: Context, packageName: String) {
+    runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
 private fun shareUrl(context: Context, url: String, title: String) {
     if (url.isBlank()) return
     val intent = Intent(Intent.ACTION_SEND).apply {
