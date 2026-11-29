@@ -336,7 +336,7 @@ private fun VersionHunterApp() {
             AlertDialog(
                 onDismissRequest = { installCandidate = null },
                 title = { Text("Установка APK") },
-                text = { Text("Перед установкой убедитесь, что доверяете источнику. SHA-256 рассчитан приложением, но источник не предоставил эталонную сумму для сравнения.") },
+                text = { Text(if (installCandidate?.verification?.contains("совпадает с контрольной суммой") == true) "Контрольная сумма APK совпала с эталоном GitHub. Всё равно устанавливайте файл только если доверяете источнику." else "Перед установкой убедитесь, что доверяете источнику. SHA-256 рассчитан приложением, но эталонной суммы для сравнения нет.") },
                 confirmButton = {
                     TextButton(onClick = {
                         val row = installCandidate
