@@ -81,6 +81,8 @@ private fun VersionHunterApp() {
     var showSettings by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
     var wifiOnly by remember { mutableStateOf(prefs.getBoolean("wifi_only", false)) }
+    var installCandidate by remember { mutableStateOf<DownloadRow?>(null) }
+    var installWarning by remember { mutableStateOf("") }
 
     LaunchedEffect(tab) {
         if (tab == 2) {
@@ -271,7 +273,18 @@ private fun VersionHunterApp() {
                 } else if (tab == 2) {
                     Text("Загрузки", style = MaterialTheme.typography.titleLarge)
                     Text("Состояние загрузок Android обновляется автоматически.")
-                    Button(onClick = { openUrl(context, "content://downloads/my_downloads") }) { Text("Открыть папку загрузок") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                            val completedIds = downloadRows.filter { it.status == DownloadManager.STATUS_SUCCESSFUL || it.status == DownloadManager.STATUS_FAILED }.map { it.id }.toLongArray()
+                            if (completedIds.isNotEmpty()) {
+                                manager.remove(*completedIds)
+                                completedIds.forEach { prefs.edit().remove("download_meta_$it").remove("download_hash_$it").apply() }
+                                downloadRows = downloadRows.filterNot { it.id in completedIds.toSet() }
+                            }
+                        }, enabled = downloadRows.any { it.status == DownloadManager.STATUS_SUCCESSFUL || it.status == DownloadManager.STATUS_FAILED }) { Text("Очистить завершённые") }
+                        Button(onClick = { openUrl(context, "content://downloads/my_downloads") }) { Text("Все загрузки") }
+                    }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(downloadRows) { row ->
                             Card(Modifier.fillMaxWidth()) {
@@ -292,6 +305,15 @@ private fun VersionHunterApp() {
                                         Text(if (row.total > 0) "${(progress * 100).toInt()}%" else "Получение данных…")
                                     }
                                     if (row.verification.isNotBlank()) Text(row.verification, style = MaterialTheme.typography.bodySmall)
+                                    if (row.status == DownloadManager.STATUS_SUCCESSFUL) {
+                                        Button(onClick = {
+                                            if (row.verification.contains("НЕ СОВПАДАЕТ")) {
+                                                installWarning = "Контрольная сумма APK не совпала с эталоном источника. Установка заблокирована."
+                                            } else {
+                                                installCandidate = row
+                                            }
+                                        }) { Text("Установить APK") }
+                                    }
                                     if (row.status == DownloadManager.STATUS_PENDING || row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PAUSED) {
                                         TextButton(onClick = {
                                             (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(row.id)
@@ -308,6 +330,35 @@ private fun VersionHunterApp() {
                     Text("Список установленных приложений и управление ими появятся в следующем обновлении.")
                 }
             }
+        }
+
+        if (installCandidate != null) {
+            AlertDialog(
+                onDismissRequest = { installCandidate = null },
+                title = { Text("Установка APK") },
+                text = { Text("Перед установкой убедитесь, что доверяете источнику. SHA-256 рассчитан приложением, но источник не предоставил эталонную сумму для сравнения.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val row = installCandidate
+                        installCandidate = null
+                        if (row != null) {
+                            val uri = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).getUriForDownloadedFile(row.id)
+                            if (uri != null) {
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "application/vnd.android.package-archive")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                runCatching { context.startActivity(intent) }.onFailure { installWarning = "Не удалось открыть установщик Android: ${it.message ?: "ошибка"}" }
+                            } else installWarning = "Файл загрузки не найден."
+                        }
+                    }) { Text("Продолжить") }
+                },
+                dismissButton = { TextButton(onClick = { installCandidate = null }) { Text("Отмена") } }
+            )
+        }
+        if (installWarning.isNotBlank()) {
+            AlertDialog(onDismissRequest = { installWarning = "" }, title = { Text("Предупреждение") },
+                text = { Text(installWarning) }, confirmButton = { TextButton(onClick = { installWarning = "" }) { Text("Понятно") } })
         }
 
         if (showSettings) {
