@@ -70,6 +70,7 @@ private fun VersionHunterApp() {
     var onlyRecent by remember { mutableStateOf("Любая дата") }
     var sort by remember { mutableStateOf("Дата") }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) }
+    var favoriteItems by remember { mutableStateOf(loadFavoriteItems(prefs.getString("favorite_items", "[]") ?: "[]")) }
     var recents by remember { mutableStateOf(prefs.getStringSet("recent", emptySet())?.toList() ?: emptyList()) }
     var token by remember { mutableStateOf(prefs.getString("github_token", "") ?: "") }
     var showSettings by remember { mutableStateOf(false) }
@@ -207,8 +208,17 @@ private fun VersionHunterApp() {
                                 item = item,
                                 favorite = favorites.contains(item.pageUrl),
                                 onFavorite = {
-                                    favorites = if (favorites.contains(item.pageUrl)) favorites - item.pageUrl else favorites + item.pageUrl
-                                    prefs.edit().putStringSet("favorites", favorites).apply()
+                                    if (favorites.contains(item.pageUrl)) {
+                                        favorites = favorites - item.pageUrl
+                                        favoriteItems = favoriteItems.filterNot { it.pageUrl == item.pageUrl }
+                                    } else {
+                                        favorites = favorites + item.pageUrl
+                                        favoriteItems = (favoriteItems.filterNot { it.pageUrl == item.pageUrl } + item).takeLast(100)
+                                    }
+                                    prefs.edit()
+                                        .putStringSet("favorites", favorites)
+                                        .putString("favorite_items", saveFavoriteItems(favoriteItems))
+                                        .apply()
                                 },
                                 onDownload = { startDownload(context, item) },
                                 onOpen = { openUrl(context, item.pageUrl) }
@@ -218,11 +228,18 @@ private fun VersionHunterApp() {
                 } else if (tab == 1) {
                     Text("Избранное", style = MaterialTheme.typography.titleLarge)
                     LazyColumn {
-                        items(results.filter { favorites.contains(it.pageUrl) }) { item ->
-                            ReleaseCard(item, true, { }, { startDownload(context, item) }) { openUrl(context, item.pageUrl) }
+                        items(favoriteItems) { item ->
+                            ReleaseCard(item, true, {
+                                favorites = favorites - item.pageUrl
+                                favoriteItems = favoriteItems.filterNot { it.pageUrl == item.pageUrl }
+                                prefs.edit()
+                                    .putStringSet("favorites", favorites)
+                                    .putString("favorite_items", saveFavoriteItems(favoriteItems))
+                                    .apply()
+                            }, { startDownload(context, item) }) { openUrl(context, item.pageUrl) }
                         }
                     }
-                    if (favorites.isEmpty()) Text("Добавляйте релизы в избранное на вкладке «Поиск».")
+                    if (favoriteItems.isEmpty()) Text("Добавляйте релизы в избранное на вкладке «Поиск».")
                 } else if (tab == 2) {
                     Text("Загрузки", style = MaterialTheme.typography.titleLarge)
                     Text("Файлы сохраняются системным загрузчиком в папку Download. Статус и управление доступны в уведомлениях Android.")
@@ -381,6 +398,27 @@ private fun requestArray(url: String): org.json.JSONArray {
     connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
     return connection.inputStream.bufferedReader().use { org.json.JSONArray(it.readText()) }.also { connection.disconnect() }
 }
+private fun saveFavoriteItems(items: List<AppRelease>): String {
+    val array = org.json.JSONArray()
+    items.forEach { item ->
+        array.put(JSONObject().apply {
+            put("name", item.name); put("version", item.version); put("description", item.description)
+            put("date", item.date); put("size", item.size); put("stars", item.stars)
+            put("source", item.source); put("downloadUrl", item.downloadUrl); put("pageUrl", item.pageUrl)
+            put("prerelease", item.prerelease)
+        })
+    }
+    return array.toString()
+}
+private fun loadFavoriteItems(raw: String): List<AppRelease> = runCatching {
+    val array = org.json.JSONArray(raw)
+    (0 until array.length()).map { i ->
+        val o = array.getJSONObject(i)
+        AppRelease(o.optString("name"), o.optString("version"), o.optString("description"),
+            o.optString("date"), o.optString("size"), o.optInt("stars"), o.optString("source"),
+            o.optString("downloadUrl"), o.optString("pageUrl"), o.optBoolean("prerelease"))
+    }
+}.getOrDefault(emptyList())
 private fun formatBytes(bytes: Long): String = if (bytes <= 0) "—" else String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
 private fun parseSizeBytes(size: String): Long {
     val value = size.trim().uppercase(Locale.US).replace(',', '.')
