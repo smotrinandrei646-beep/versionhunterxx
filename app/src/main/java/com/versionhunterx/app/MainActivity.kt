@@ -34,7 +34,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
 
-private data class DownloadRow(val id: Long, val title: String, val status: Int, val downloaded: Long, val total: Long)
+private data class DownloadRow(val id: Long, val title: String, val status: Int, val downloaded: Long, val total: Long, val verification: String = "")
 
 private data class AppRelease(
     val name: String,
@@ -47,7 +47,8 @@ private data class AppRelease(
     val downloadUrl: String,
     val pageUrl: String,
     val prerelease: Boolean = false,
-    val changelog: String = ""
+    val changelog: String = "",
+    val sha256: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -290,6 +291,7 @@ private fun VersionHunterApp() {
                                         LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                                         Text(if (row.total > 0) "${(progress * 100).toInt()}%" else "Получение данных…")
                                     }
+                                    if (row.verification.isNotBlank()) Text(row.verification, style = MaterialTheme.typography.bodySmall)
                                     if (row.status == DownloadManager.STATUS_PENDING || row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PAUSED) {
                                         TextButton(onClick = {
                                             (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(row.id)
@@ -400,11 +402,13 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     val assets = rel.optJSONArray("assets")
                     var apkUrl = ""
                     var size = "—"
+                    var expectedSha256 = ""
                     for (k in 0 until (assets?.length() ?: 0)) {
                         val asset = assets!!.getJSONObject(k)
                         if (asset.optString("name").endsWith(".apk", true)) {
                             apkUrl = asset.optString("browser_download_url")
                             size = formatBytes(asset.optLong("size"))
+                            expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
                             break
                         }
                     }
@@ -413,7 +417,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                         repo.optString("description"), rel.optString("published_at").take(10),
                         size, repo.optInt("stargazers_count"), "GitHub", apkUrl,
                         rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease"),
-                        rel.optString("body").take(12000)
+                        rel.optString("body").take(12000), expectedSha256
                     )
                 }
             }
@@ -496,6 +500,7 @@ private fun requestArray(url: String): org.json.JSONArray {
 }
 private fun readDownloads(context: Context): List<DownloadRow> {
     val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    val prefs = context.getSharedPreferences("vhx", Context.MODE_PRIVATE)
     val cursor = manager.query(DownloadManager.Query())
     val rows = mutableListOf<DownloadRow>()
     cursor.use {
@@ -504,17 +509,45 @@ private fun readDownloads(context: Context): List<DownloadRow> {
         val statusCol = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
         val downloadedCol = it.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
         val totalCol = it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+        val uriCol = it.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
         while (it.moveToNext()) {
-            rows += DownloadRow(
-                it.getLong(idCol),
-                it.getString(titleCol) ?: "Файл",
-                it.getInt(statusCol),
-                it.getLong(downloadedCol),
-                it.getLong(totalCol)
-            )
+            val id = it.getLong(idCol)
+            val status = it.getInt(statusCol)
+            var verification = prefs.getString("download_hash_$id", "") ?: ""
+            if (status == DownloadManager.STATUS_SUCCESSFUL && verification.isBlank()) {
+                val localUri = if (uriCol >= 0) it.getString(uriCol) else null
+                if (!localUri.isNullOrBlank()) {
+                    val actual = runCatching { sha256Of(context, Uri.parse(localUri)) }.getOrNull().orEmpty()
+                    if (actual.isNotBlank()) {
+                        val meta = runCatching { JSONObject(prefs.getString("download_meta_$id", "{}") ?: "{}") }.getOrDefault(JSONObject())
+                        val expected = meta.optString("sha256").lowercase(Locale.US)
+                        verification = if (expected.isNotBlank()) {
+                            if (actual.equals(expected, true)) "SHA-256: совпадает с контрольной суммой источника"
+                            else "ВНИМАНИЕ: SHA-256 НЕ СОВПАДАЕТ с контрольной суммой источника"
+                        } else {
+                            "SHA-256: $actual • источник не предоставил эталон, совпадение не проверено"
+                        }
+                        prefs.edit().putString("download_hash_$id", verification).apply()
+                    }
+                }
+            }
+            rows += DownloadRow(id, it.getString(titleCol) ?: "Файл", status,
+                it.getLong(downloadedCol), it.getLong(totalCol), verification)
         }
     }
     return rows
+}
+private fun sha256Of(context: Context, uri: Uri): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    } ?: return ""
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }
 private fun saveFavoriteItems(items: List<AppRelease>): String {
     val array = org.json.JSONArray()
@@ -523,7 +556,7 @@ private fun saveFavoriteItems(items: List<AppRelease>): String {
             put("name", item.name); put("version", item.version); put("description", item.description)
             put("date", item.date); put("size", item.size); put("stars", item.stars)
             put("source", item.source); put("downloadUrl", item.downloadUrl); put("pageUrl", item.pageUrl)
-            put("prerelease", item.prerelease); put("changelog", item.changelog)
+            put("prerelease", item.prerelease); put("changelog", item.changelog); put("sha256", item.sha256)
         })
     }
     return array.toString()
@@ -534,7 +567,7 @@ private fun loadFavoriteItems(raw: String): List<AppRelease> = runCatching {
         val o = array.getJSONObject(i)
         AppRelease(o.optString("name"), o.optString("version"), o.optString("description"),
             o.optString("date"), o.optString("size"), o.optInt("stars"), o.optString("source"),
-            o.optString("downloadUrl"), o.optString("pageUrl"), o.optBoolean("prerelease"), o.optString("changelog"))
+            o.optString("downloadUrl"), o.optString("pageUrl"), o.optBoolean("prerelease"), o.optString("changelog"), o.optString("sha256"))
     }
 }.getOrDefault(emptyList())
 private fun formatBytes(bytes: Long): String = if (bytes <= 0) "—" else String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
@@ -562,7 +595,10 @@ private fun startDownload(context: Context, item: AppRelease, wifiOnly: Boolean)
         .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, item.name.replace("/", "_") + ".apk")
         .setAllowedOverMetered(!wifiOnly)
         .setAllowedOverRoaming(false)
-    (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+    val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+    context.getSharedPreferences("vhx", Context.MODE_PRIVATE).edit()
+        .putString("download_meta_$id", JSONObject().put("sha256", item.sha256).put("title", "${item.name} ${item.version}").toString())
+        .apply()
 }
 private fun shareUrl(context: Context, url: String, title: String) {
     if (url.isBlank()) return
