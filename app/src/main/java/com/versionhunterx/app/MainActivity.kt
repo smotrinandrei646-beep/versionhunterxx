@@ -76,6 +76,7 @@ private fun VersionHunterApp() {
     var hidePre by remember { mutableStateOf(true) }
     var onlyRecent by remember { mutableStateOf("Любая дата") }
     var sort by remember { mutableStateOf("Дата") }
+    var apkArch by remember { mutableStateOf(prefs.getString("apk_arch", "Любая архитектура") ?: "Любая архитектура") }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) }
     var favoriteItems by remember { mutableStateOf(loadFavoriteItems(prefs.getString("favorite_items", "[]") ?: "[]")) }
     var recents by remember { mutableStateOf(prefs.getStringSet("recent", emptySet())?.toList() ?: emptyList()) }
@@ -185,7 +186,7 @@ private fun VersionHunterApp() {
                                         loading = true
                                         scope.launch {
                                             try {
-                                                val found = searchSources(query.trim(), source, token)
+                                                val found = searchSources(query.trim(), source, token, apkArch)
                                                 results = found
                                                 message = if (found.isEmpty()) "Ничего не найдено. Попробуйте другой запрос." else "Найдено релизов: ${found.size}"
                                                 recents = (listOf(query.trim()) + recents).distinct().take(12)
@@ -228,6 +229,9 @@ private fun VersionHunterApp() {
                                 }
                                 listOf("Дата", "Имя", "Звёзды", "Размер").forEach {
                                     DropdownMenuItem(text = { Text("Сортировка: $it") }, onClick = { sort = it; filterExpanded = false })
+                                }
+                                listOf("Любая архитектура", "arm64-v8a", "armeabi-v7a", "x86_64", "universal").forEach {
+                                    DropdownMenuItem(text = { Text("APK: $it") }, onClick = { apkArch = it; prefs.edit().putString("apk_arch", it).apply(); filterExpanded = false })
                                 }
                             }
                         }
@@ -493,7 +497,7 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
     }
 }
 
-private suspend fun searchSources(query: String, selected: String, token: String): List<AppRelease> = withContext(Dispatchers.IO) {
+private suspend fun searchSources(query: String, selected: String, token: String, apkArch: String): List<AppRelease> = withContext(Dispatchers.IO) {
     val output = mutableListOf<AppRelease>()
     val exact = Regex("^[^/\\s]+/[^/\\s]+$").matches(query)
     if (selected == "Мои репозитории" && token.isNotBlank()) {
@@ -506,7 +510,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                 for (j in 0 until minOf(releases.length(), 30)) {
                     val rel = releases.getJSONObject(j); val assets = rel.optJSONArray("assets")
                     var apkUrl = ""; var size = "—"; var expectedSha256 = ""
-                    for (k in 0 until (assets?.length() ?: 0)) { val asset = assets!!.getJSONObject(k); if (asset.optString("name").endsWith(".apk", true)) { apkUrl = asset.optString("browser_download_url"); size = formatBytes(asset.optLong("size")); expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US); break } }
+                    for (k in 0 until (assets?.length() ?: 0)) { val asset = assets!!.getJSONObject(k); if (asset.optString("name").endsWith(".apk", true) && apkAssetMatches(asset.optString("name"), apkArch)) { apkUrl = asset.optString("browser_download_url"); size = formatBytes(asset.optLong("size")); expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US); break } }
                     output += AppRelease(fullName, rel.optString("tag_name", "release"), repo.optString("description"), rel.optString("published_at").take(10), size, repo.optInt("stargazers_count"), "GitHub • Мои", apkUrl, rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease"), rel.optString("body").take(12000), expectedSha256)
                 }
             }
@@ -533,7 +537,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     var expectedSha256 = ""
                     for (k in 0 until (assets?.length() ?: 0)) {
                         val asset = assets!!.getJSONObject(k)
-                        if (asset.optString("name").endsWith(".apk", true)) {
+                        if (asset.optString("name").endsWith(".apk", true) && apkAssetMatches(asset.optString("name"), apkArch)) {
                             apkUrl = asset.optString("browser_download_url")
                             size = formatBytes(asset.optLong("size"))
                             expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
@@ -698,7 +702,18 @@ private fun loadFavoriteItems(raw: String): List<AppRelease> = runCatching {
             o.optString("downloadUrl"), o.optString("pageUrl"), o.optBoolean("prerelease"), o.optString("changelog"), o.optString("sha256"))
     }
 }.getOrDefault(emptyList())
-private fun formatBytes(bytes: Long): String = if (bytes <= 0) "—" else String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+private fun apkAssetMatches(name: String, arch: String): Boolean {
+    if (arch == "Любая архитектура") return true
+    val lower = name.lowercase(Locale.US)
+    return when (arch) {
+        "universal" -> "universal" in lower || "all" in lower
+        "arm64-v8a" -> "arm64" in lower || "arm64-v8a" in lower
+        "armeabi-v7a" -> "armeabi" in lower || "armv7" in lower || "armeabi-v7a" in lower
+        "x86_64" -> "x86_64" in lower || "x64" in lower
+        else -> true
+    }
+}
+private fun formatBytes(bytes: Long) = if (bytes <= 0) "—" else String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
 private fun parseSizeBytes(size: String): Long {
     val value = size.trim().uppercase(Locale.US).replace(',', '.')
     val number = Regex("[0-9]+(?:\\.[0-9]+)?").find(value)?.value?.toDoubleOrNull() ?: return -1L
