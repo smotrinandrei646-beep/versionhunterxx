@@ -238,6 +238,7 @@ private fun VersionHunterApp() {
                             }
                         }
                     }
+                    if (source == "Мои репозитории" && token.isBlank()) Text("Чтобы открыть свои GitHub-репозитории, добавьте GitHub token в настройках.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
                     Text(message, style = MaterialTheme.typography.bodySmall)
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
