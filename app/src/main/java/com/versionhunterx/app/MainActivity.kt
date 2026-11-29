@@ -516,7 +516,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             for (i in 0 until repos.length()) {
                 val repo = repos.getJSONObject(i); val fullName = repo.optString("full_name")
                 if (query.isNotBlank() && !fullName.contains(query, true) && !repo.optString("description").contains(query, true)) continue
-                val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30")
+                val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30", token)
                 for (j in 0 until minOf(releases.length(), 30)) {
                     val rel = releases.getJSONObject(j); val assets = rel.optJSONArray("assets")
                     var apkUrl = ""; var size = "—"; var expectedSha256 = ""
@@ -624,13 +624,15 @@ private fun requestJson(url: String, token: String): JSONObject {
         connection.disconnect()
     }
 }
-private fun requestArray(url: String): org.json.JSONArray {
+private fun requestArray(url: String, token: String = ""): org.json.JSONArray {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        if (token.isNotBlank() && url.contains("api.github.com")) connection.setRequestProperty("Authorization", "Bearer $token")
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
         val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
