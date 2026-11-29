@@ -259,6 +259,7 @@ private fun VersionHunterApp() {
 
 @Composable
 private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> Unit, onDownload: () -> Unit, onOpen: () -> Unit) {
+    val context = LocalContext.current
     Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -276,7 +277,7 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onDownload, enabled = item.downloadUrl.isNotBlank()) { Icon(Icons.Default.Download, null); Spacer(Modifier.width(4.dp)); Text("Скачать") }
                 OutlinedButton(onClick = onOpen) { Text("Открыть") }
-                TextButton(onClick = { openUrl(LocalContext.current, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal") }
+                TextButton(onClick = { openUrl(context, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal") }
             }
         }
     }
