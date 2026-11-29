@@ -172,7 +172,7 @@ private fun VersionHunterApp() {
                                 listOf("Любая дата", "30 дней", "90 дней", "365 дней").forEach {
                                     DropdownMenuItem(text = { Text("Релизы: $it") }, onClick = { onlyRecent = it; filterExpanded = false })
                                 }
-                                listOf("Дата", "Имя", "Звёзды").forEach {
+                                listOf("Дата", "Имя", "Звёзды", "Размер").forEach {
                                     DropdownMenuItem(text = { Text("Сортировка: $it") }, onClick = { sort = it; filterExpanded = false })
                                 }
                             }
@@ -198,6 +198,7 @@ private fun VersionHunterApp() {
                         .let { list -> when (sort) {
                             "Имя" -> list.sortedBy { it.name.lowercase() }
                             "Звёзды" -> list.sortedByDescending { it.stars }
+                            "Размер" -> list.sortedByDescending { parseSizeBytes(it.size) }
                             else -> list.sortedByDescending { it.date }
                         } }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -290,12 +291,17 @@ private suspend fun searchSources(query: String, selected: String, token: String
     if (selected == "Все источники" || selected == "GitHub") {
         runCatching {
             val encoded = URLEncoder.encode(if (exact) "repo:$query" else query, "UTF-8")
-            val json = requestJson("https://api.github.com/search/repositories?q=$encoded&per_page=8", token)
-            val repos = json.optJSONArray("items")
-            for (i in 0 until (repos?.length() ?: 0)) {
-                val repo = repos!!.getJSONObject(i)
-                val releases = requestArray("https://api.github.com/repos/${repo.getString("full_name")}/releases?per_page=5")
-                for (j in 0 until minOf(releases.length(), 5)) {
+            val repos = if (exact) {
+                org.json.JSONArray().put(requestJson("https://api.github.com/repos/$query", token))
+            } else {
+                requestJson("https://api.github.com/search/repositories?q=$encoded&per_page=8", token).optJSONArray("items")
+                    ?: org.json.JSONArray()
+            }
+            for (i in 0 until repos.length()) {
+                val repo = repos.getJSONObject(i)
+                val fullName = repo.optString("full_name")
+                val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30")
+                for (j in 0 until minOf(releases.length(), 30)) {
                     val rel = releases.getJSONObject(j)
                     val assets = rel.optJSONArray("assets")
                     var apkUrl = ""
@@ -318,7 +324,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             }
         }
     }
-    if (selected == "Все источники" || selected == "Codeberg") {
+    if (!exact && (selected == "Все источники" || selected == "Codeberg")) {
         runCatching {
             val encoded = URLEncoder.encode(query, "UTF-8")
             val json = requestJson("https://codeberg.org/api/v1/repos/search?q=$encoded&limit=8", "")
@@ -331,7 +337,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             }
         }
     }
-    if (selected == "Все источники" || selected == "GitLab") {
+    if (!exact && (selected == "Все источники" || selected == "GitLab")) {
         runCatching {
             val encoded = URLEncoder.encode(query, "UTF-8")
             val json = requestArray("https://gitlab.com/api/v4/projects?search=$encoded&per_page=8")
@@ -343,7 +349,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             }
         }
     }
-    if (selected == "Все источники" || selected == "F-Droid") {
+    if (!exact && (selected == "Все источники" || selected == "F-Droid")) {
         runCatching {
             val encoded = URLEncoder.encode(query, "UTF-8")
             val json = requestJson("https://search.f-droid.org/?q=$encoded&format=json", "")
@@ -376,6 +382,17 @@ private fun requestArray(url: String): org.json.JSONArray {
     return connection.inputStream.bufferedReader().use { org.json.JSONArray(it.readText()) }.also { connection.disconnect() }
 }
 private fun formatBytes(bytes: Long): String = if (bytes <= 0) "—" else String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+private fun parseSizeBytes(size: String): Long {
+    val value = size.trim().uppercase(Locale.US).replace(',', '.')
+    val number = Regex("[0-9]+(?:\\.[0-9]+)?").find(value)?.value?.toDoubleOrNull() ?: return -1L
+    val multiplier = when {
+        "GB" in value -> 1024.0 * 1024.0 * 1024.0
+        "MB" in value -> 1024.0 * 1024.0
+        "KB" in value -> 1024.0
+        else -> 1.0
+    }
+    return (number * multiplier).toLong()
+}
 private fun ageInDays(date: String): Int = runCatching {
     val d = java.time.LocalDate.parse(date.take(10))
     java.time.temporal.ChronoUnit.DAYS.between(d, java.time.LocalDate.now()).toInt()
