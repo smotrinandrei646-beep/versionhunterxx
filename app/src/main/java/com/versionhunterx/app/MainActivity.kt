@@ -79,6 +79,7 @@ private fun VersionHunterApp() {
     var token by remember { mutableStateOf(prefs.getString("github_token", "") ?: "") }
     var showSettings by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+    var wifiOnly by remember { mutableStateOf(prefs.getBoolean("wifi_only", false)) }
 
     LaunchedEffect(tab) {
         if (tab == 2) {
@@ -243,7 +244,7 @@ private fun VersionHunterApp() {
                                         .putString("favorite_items", saveFavoriteItems(favoriteItems))
                                         .apply()
                                 },
-                                onDownload = { startDownload(context, item) },
+                                onDownload = { startDownload(context, item, wifiOnly) },
                                 onOpen = { openUrl(context, item.pageUrl) },
                                 onShare = { shareUrl(context, item.pageUrl, item.name) }
                             )
@@ -260,7 +261,7 @@ private fun VersionHunterApp() {
                                     .putStringSet("favorites", favorites)
                                     .putString("favorite_items", saveFavoriteItems(favoriteItems))
                                     .apply()
-                            }, { startDownload(context, item) }, { openUrl(context, item.pageUrl) }) {
+                            }, { startDownload(context, item, wifiOnly) }, { openUrl(context, item.pageUrl) }) {
                                 shareUrl(context, item.pageUrl, item.name)
                             }
                         }
@@ -316,6 +317,13 @@ private fun VersionHunterApp() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Тёмная тема", Modifier.weight(1f))
                             Switch(checked = dark, onCheckedChange = { dark = it; prefs.edit().putBoolean("dark", it).apply() })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Только Wi-Fi")
+                                Text("Не загружать APK через мобильную сеть", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(checked = wifiOnly, onCheckedChange = { wifiOnly = it; prefs.edit().putBoolean("wifi_only", it).apply() })
                         }
                         OutlinedTextField(
                             value = token,
@@ -545,14 +553,14 @@ private fun ageInDays(date: String): Int = runCatching {
     val d = java.time.LocalDate.parse(date.take(10))
     java.time.temporal.ChronoUnit.DAYS.between(d, java.time.LocalDate.now()).toInt()
 }.getOrDefault(Int.MAX_VALUE)
-private fun startDownload(context: Context, item: AppRelease) {
+private fun startDownload(context: Context, item: AppRelease, wifiOnly: Boolean) {
     if (item.downloadUrl.isBlank()) return
     val request = DownloadManager.Request(Uri.parse(item.downloadUrl))
         .setTitle(item.name + " " + item.version)
         .setDescription("Загрузка через VersionHunterX")
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, item.name.replace("/", "_") + ".apk")
-        .setAllowedOverMetered(true)
+        .setAllowedOverMetered(!wifiOnly)
         .setAllowedOverRoaming(false)
     (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
 }
