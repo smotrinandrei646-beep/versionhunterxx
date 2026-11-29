@@ -46,7 +46,8 @@ private data class AppRelease(
     val source: String,
     val downloadUrl: String,
     val pageUrl: String,
-    val prerelease: Boolean = false
+    val prerelease: Boolean = false,
+    val changelog: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -153,12 +154,22 @@ private fun VersionHunterApp() {
                                     if (query.isNotBlank()) {
                                         loading = true
                                         scope.launch {
-                                            val found = searchSources(query.trim(), source, token)
-                                            results = found
-                                            loading = false
-                                            message = if (found.isEmpty()) "Ничего не найдено. Попробуйте другой запрос." else "Найдено релизов: ${found.size}"
-                                            recents = (listOf(query.trim()) + recents).distinct().take(12)
-                                            prefs.edit().putStringSet("recent", recents.toSet()).apply()
+                                            try {
+                                                val found = searchSources(query.trim(), source, token)
+                                                results = found
+                                                message = if (found.isEmpty()) "Ничего не найдено. Попробуйте другой запрос." else "Найдено релизов: ${found.size}"
+                                                recents = (listOf(query.trim()) + recents).distinct().take(12)
+                                                prefs.edit().putStringSet("recent", recents.toSet()).apply()
+                                            } catch (error: Exception) {
+                                                message = when {
+                                                    error.message?.contains("403") == true || error.message?.contains("rate limit", true) == true ->
+                                                        "GitHub ограничил частоту запросов. Добавьте токен в настройках или попробуйте позже."
+                                                    error.message?.contains("429") == true -> "Источник временно ограничил запросы. Попробуйте позже."
+                                                    else -> "Ошибка поиска: ${error.message ?: "проверьте интернет"}"
+                                                }
+                                            } finally {
+                                                loading = false
+                                            }
                                         }
                                     }
                                 }) { Icon(Icons.Default.ArrowForward, "Искать") }
@@ -321,6 +332,7 @@ private fun VersionHunterApp() {
 @Composable
 private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> Unit, onDownload: () -> Unit, onOpen: () -> Unit) {
     val context = LocalContext.current
+    var showChangelog by remember(item.pageUrl, item.version) { mutableStateOf(false) }
     Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -340,7 +352,18 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
                 OutlinedButton(onClick = onOpen) { Text("Открыть") }
                 TextButton(onClick = { openUrl(context, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal") }
             }
+            if (item.changelog.isNotBlank()) {
+                TextButton(onClick = { showChangelog = true }) { Text("Что нового в этой версии") }
+            }
         }
+    }
+    if (showChangelog) {
+        AlertDialog(
+            onDismissRequest = { showChangelog = false },
+            title = { Text("Изменения • ${item.version}") },
+            text = { Text(item.changelog, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { showChangelog = false }) { Text("Закрыть") } }
+        )
     }
 }
 
@@ -377,7 +400,8 @@ private suspend fun searchSources(query: String, selected: String, token: String
                         repo.optString("full_name"), rel.optString("tag_name", "release"),
                         repo.optString("description"), rel.optString("published_at").take(10),
                         size, repo.optInt("stargazers_count"), "GitHub", apkUrl,
-                        rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease")
+                        rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease"),
+                        rel.optString("body").take(12000)
                     )
                 }
             }
@@ -426,19 +450,37 @@ private suspend fun searchSources(query: String, selected: String, token: String
 
 private fun requestJson(url: String, token: String): JSONObject {
     val connection = URL(url).openConnection() as HttpURLConnection
-    connection.connectTimeout = 10000
-    connection.readTimeout = 15000
-    connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
-    connection.setRequestProperty("Accept", "application/vnd.github+json")
-    if (token.isNotBlank() && url.contains("api.github.com")) connection.setRequestProperty("Authorization", "Bearer $token")
-    return connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }.also { connection.disconnect() }
+    try {
+        connection.connectTimeout = 10000
+        connection.readTimeout = 15000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        if (token.isNotBlank() && url.contains("api.github.com")) connection.setRequestProperty("Authorization", "Bearer $token")
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) throw IllegalStateException("HTTP $code: ${body.take(240)}")
+        return JSONObject(body)
+    } finally {
+        connection.disconnect()
+    }
 }
 private fun requestArray(url: String): org.json.JSONArray {
     val connection = URL(url).openConnection() as HttpURLConnection
-    connection.connectTimeout = 10000
-    connection.readTimeout = 15000
-    connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
-    return connection.inputStream.bufferedReader().use { org.json.JSONArray(it.readText()) }.also { connection.disconnect() }
+    try {
+        connection.connectTimeout = 10000
+        connection.readTimeout = 15000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) throw IllegalStateException("HTTP $code: ${body.take(240)}")
+        return org.json.JSONArray(body)
+    } finally {
+        connection.disconnect()
+    }
 }
 private fun readDownloads(context: Context): List<DownloadRow> {
     val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -469,7 +511,7 @@ private fun saveFavoriteItems(items: List<AppRelease>): String {
             put("name", item.name); put("version", item.version); put("description", item.description)
             put("date", item.date); put("size", item.size); put("stars", item.stars)
             put("source", item.source); put("downloadUrl", item.downloadUrl); put("pageUrl", item.pageUrl)
-            put("prerelease", item.prerelease)
+            put("prerelease", item.prerelease); put("changelog", item.changelog)
         })
     }
     return array.toString()
@@ -480,7 +522,7 @@ private fun loadFavoriteItems(raw: String): List<AppRelease> = runCatching {
         val o = array.getJSONObject(i)
         AppRelease(o.optString("name"), o.optString("version"), o.optString("description"),
             o.optString("date"), o.optString("size"), o.optInt("stars"), o.optString("source"),
-            o.optString("downloadUrl"), o.optString("pageUrl"), o.optBoolean("prerelease"))
+            o.optString("downloadUrl"), o.optString("pageUrl"), o.optBoolean("prerelease"), o.optString("changelog"))
     }
 }.getOrDefault(emptyList())
 private fun formatBytes(bytes: Long): String = if (bytes <= 0) "—" else String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
