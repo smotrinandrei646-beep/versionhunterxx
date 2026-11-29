@@ -1,0 +1,394 @@
+package com.versionhunterx.app
+
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
+
+private data class AppRelease(
+    val name: String,
+    val version: String,
+    val description: String,
+    val date: String,
+    val size: String,
+    val stars: Int,
+    val source: String,
+    val downloadUrl: String,
+    val pageUrl: String,
+    val prerelease: Boolean = false
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { VersionHunterApp() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VersionHunterApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("vhx", Context.MODE_PRIVATE) }
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(listOf<AppRelease>()) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Ищите приложения и APK в открытых репозиториях") }
+    var source by remember { mutableStateOf("Все источники") }
+    var tab by remember { mutableStateOf(0) }
+    var hidePre by remember { mutableStateOf(true) }
+    var onlyRecent by remember { mutableStateOf("Любая дата") }
+    var sort by remember { mutableStateOf("Дата") }
+    var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet()) ?: emptySet()) }
+    var recents by remember { mutableStateOf(prefs.getStringSet("recent", emptySet())?.toList() ?: emptyList()) }
+    var token by remember { mutableStateOf(prefs.getString("github_token", "") ?: "") }
+    var showSettings by remember { mutableStateOf(false) }
+    var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) query = spoken
+    }
+
+    val colors = if (dark) darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFFB58AFF),
+        background = androidx.compose.ui.graphics.Color(0xFF090811),
+        surface = androidx.compose.ui.graphics.Color(0xFF151321)
+    ) else lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF7042C5))
+
+    MaterialTheme(colorScheme = colors) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("VersionHunterX", fontWeight = FontWeight.Bold) },
+                    actions = {
+                        IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Настройки") }
+                    }
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    listOf("Поиск", "Избранное", "Загрузки", "Приложения").forEachIndexed { index, label ->
+                        NavigationBarItem(
+                            selected = tab == index,
+                            onClick = { tab = index },
+                            icon = {
+                                Icon(
+                                    when (index) {
+                                        0 -> Icons.Default.Search
+                                        1 -> Icons.Default.Favorite
+                                        2 -> Icons.Default.Download
+                                        else -> Icons.Default.Apps
+                                    }, label
+                                )
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+                if (tab == 0) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Название или owner/repo") },
+                        trailingIcon = {
+                            Row {
+                                IconButton(onClick = {
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                                    }
+                                    runCatching { voiceLauncher.launch(intent) }.onFailure { message = "Голосовой ввод недоступен на устройстве" }
+                                }) { Icon(Icons.Default.Mic, "Голосовой поиск") }
+                                IconButton(onClick = {
+                                    if (query.isNotBlank()) {
+                                        loading = true
+                                        scope.launch {
+                                            val found = searchSources(query.trim(), source, token)
+                                            results = found
+                                            loading = false
+                                            message = if (found.isEmpty()) "Ничего не найдено. Попробуйте другой запрос." else "Найдено релизов: ${found.size}"
+                                            recents = (listOf(query.trim()) + recents).distinct().take(12)
+                                            prefs.edit().putStringSet("recent", recents.toSet()).apply()
+                                        }
+                                    }
+                                }) { Icon(Icons.Default.ArrowForward, "Искать") }
+                            }
+                        }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { expanded = true }) { Text(source) }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                listOf("Все источники", "GitHub", "Codeberg", "GitLab", "F-Droid").forEach {
+                                    DropdownMenuItem(text = { Text(it) }, onClick = { source = it; expanded = false })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        var filterExpanded by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { filterExpanded = true }) { Text("Фильтры") }
+                            DropdownMenu(expanded = filterExpanded, onDismissRequest = { filterExpanded = false }) {
+                                DropdownMenuItem(text = { Text(if (hidePre) "✓ Скрывать пре-релизы" else "Скрывать пре-релизы") }, onClick = { hidePre = !hidePre })
+                                listOf("Любая дата", "30 дней", "90 дней", "365 дней").forEach {
+                                    DropdownMenuItem(text = { Text("Релизы: $it") }, onClick = { onlyRecent = it; filterExpanded = false })
+                                }
+                                listOf("Дата", "Имя", "Звёзды").forEach {
+                                    DropdownMenuItem(text = { Text("Сортировка: $it") }, onClick = { sort = it; filterExpanded = false })
+                                }
+                            }
+                        }
+                    }
+                    if (recents.isNotEmpty()) {
+                        Text("Недавние запросы", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            recents.take(4).forEach { item ->
+                                AssistChip(onClick = { query = item }, label = { Text(item) })
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(message, style = MaterialTheme.typography.bodySmall)
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    val visible = results
+                        .filter { !hidePre || !it.prerelease }
+                        .filter {
+                            val days = when (onlyRecent) { "30 дней" -> 30; "90 дней" -> 90; "365 дней" -> 365; else -> Int.MAX_VALUE }
+                            days == Int.MAX_VALUE || ageInDays(it.date) <= days
+                        }
+                        .let { list -> when (sort) {
+                            "Имя" -> list.sortedBy { it.name.lowercase() }
+                            "Звёзды" -> list.sortedByDescending { it.stars }
+                            else -> list.sortedByDescending { it.date }
+                        } }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                        items(visible) { item ->
+                            ReleaseCard(
+                                item = item,
+                                favorite = favorites.contains(item.pageUrl),
+                                onFavorite = {
+                                    favorites = if (favorites.contains(item.pageUrl)) favorites - item.pageUrl else favorites + item.pageUrl
+                                    prefs.edit().putStringSet("favorites", favorites).apply()
+                                },
+                                onDownload = { startDownload(context, item) },
+                                onOpen = { openUrl(context, item.pageUrl) }
+                            )
+                        }
+                    }
+                } else if (tab == 1) {
+                    Text("Избранное", style = MaterialTheme.typography.titleLarge)
+                    LazyColumn {
+                        items(results.filter { favorites.contains(it.pageUrl) }) { item ->
+                            ReleaseCard(item, true, { }, { startDownload(context, item) }) { openUrl(context, item.pageUrl) }
+                        }
+                    }
+                    if (favorites.isEmpty()) Text("Добавляйте релизы в избранное на вкладке «Поиск».")
+                } else if (tab == 2) {
+                    Text("Загрузки", style = MaterialTheme.typography.titleLarge)
+                    Text("Файлы сохраняются системным загрузчиком в папку Download. Статус и управление доступны в уведомлениях Android.")
+                    Button(onClick = { openUrl(context, "content://downloads/my_downloads") }) { Text("Открыть загрузки") }
+                } else {
+                    Text("Приложения", style = MaterialTheme.typography.titleLarge)
+                    Text("Список установленных приложений и управление ими появятся в следующем обновлении.")
+                }
+            }
+        }
+
+        if (showSettings) {
+            AlertDialog(
+                onDismissRequest = { showSettings = false },
+                title = { Text("Настройки") },
+                text = {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Тёмная тема", Modifier.weight(1f))
+                            Switch(checked = dark, onCheckedChange = { dark = it; prefs.edit().putBoolean("dark", it).apply() })
+                        }
+                        OutlinedTextField(
+                            value = token,
+                            onValueChange = { token = it; prefs.edit().putString("github_token", it).apply() },
+                            label = { Text("GitHub token (необязательно)") },
+                            singleLine = true
+                        )
+                        Text("Токен хранится локально. Не отправляйте его другим людям.", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Готово") } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> Unit, onDownload: () -> Unit, onOpen: () -> Unit) {
+    Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("${item.source} • ${item.version}", style = MaterialTheme.typography.labelMedium)
+                }
+                IconButton(onClick = onFavorite) {
+                    Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Избранное")
+                }
+            }
+            if (item.description.isNotBlank()) Text(item.description, maxLines = 3, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(5.dp))
+            Text("Дата: ${item.date}  •  Размер: ${item.size}  •  ★ ${item.stars}", style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onDownload, enabled = item.downloadUrl.isNotBlank()) { Icon(Icons.Default.Download, null); Spacer(Modifier.width(4.dp)); Text("Скачать") }
+                OutlinedButton(onClick = onOpen) { Text("Открыть") }
+                TextButton(onClick = { openUrl(LocalContext.current, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal") }
+            }
+        }
+    }
+}
+
+private suspend fun searchSources(query: String, selected: String, token: String): List<AppRelease> = withContext(Dispatchers.IO) {
+    val output = mutableListOf<AppRelease>()
+    val exact = Regex("^[^/\\s]+/[^/\\s]+$").matches(query)
+    if (selected == "Все источники" || selected == "GitHub") {
+        runCatching {
+            val encoded = URLEncoder.encode(if (exact) "repo:$query" else query, "UTF-8")
+            val json = requestJson("https://api.github.com/search/repositories?q=$encoded&per_page=8", token)
+            val repos = json.optJSONArray("items")
+            for (i in 0 until (repos?.length() ?: 0)) {
+                val repo = repos!!.getJSONObject(i)
+                val releases = requestJson("https://api.github.com/repos/${repo.getString("full_name")}/releases?per_page=5", token)
+                for (j in 0 until minOf(releases.length(), 5)) {
+                    val rel = releases.getJSONObject(j)
+                    val assets = rel.optJSONArray("assets")
+                    var apkUrl = ""
+                    var size = "—"
+                    for (k in 0 until (assets?.length() ?: 0)) {
+                        val asset = assets!!.getJSONObject(k)
+                        if (asset.optString("name").endsWith(".apk", true)) {
+                            apkUrl = asset.optString("browser_download_url")
+                            size = formatBytes(asset.optLong("size"))
+                            break
+                        }
+                    }
+                    output += AppRelease(
+                        repo.optString("full_name"), rel.optString("tag_name", "release"),
+                        repo.optString("description"), rel.optString("published_at").take(10),
+                        size, repo.optInt("stargazers_count"), "GitHub", apkUrl,
+                        rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease")
+                    )
+                }
+            }
+        }
+    }
+    if (selected == "Все источники" || selected == "Codeberg") {
+        runCatching {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val json = requestJson("https://codeberg.org/api/v1/repos/search?q=$encoded&limit=8", "")
+            val repos = json.optJSONArray("data")
+            for (i in 0 until (repos?.length() ?: 0)) {
+                val repo = repos!!.getJSONObject(i)
+                output += AppRelease(repo.optString("full_name"), "репозиторий", repo.optString("description"),
+                    repo.optString("updated_at").take(10), "—", repo.optInt("stars_count"), "Codeberg", "",
+                    repo.optString("html_url"))
+            }
+        }
+    }
+    if (selected == "Все источники" || selected == "GitLab") {
+        runCatching {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val json = requestArray("https://gitlab.com/api/v4/projects?search=$encoded&per_page=8")
+            for (i in 0 until json.length()) {
+                val repo = json.getJSONObject(i)
+                output += AppRelease(repo.optString("path_with_namespace"), "репозиторий", repo.optString("description"),
+                    repo.optString("last_activity_at").take(10), "—", repo.optInt("star_count"), "GitLab", "",
+                    repo.optString("web_url"))
+            }
+        }
+    }
+    if (selected == "Все источники" || selected == "F-Droid") {
+        runCatching {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val json = requestJson("https://search.f-droid.org/?q=$encoded&format=json", "")
+            val packages = json.optJSONArray("packages")
+            for (i in 0 until (packages?.length() ?: 0)) {
+                val app = packages!!.getJSONObject(i)
+                output += AppRelease(app.optString("name"), app.optString("suggestedVersionName"),
+                    app.optString("summary"), app.optString("added").take(10), "—", 0, "F-Droid",
+                    app.optString("apkUrl"), app.optString("url"))
+            }
+        }
+    }
+    output.distinctBy { it.pageUrl + it.version }
+}
+
+private fun requestJson(url: String, token: String): JSONObject {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.connectTimeout = 10000
+    connection.readTimeout = 15000
+    connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
+    connection.setRequestProperty("Accept", "application/vnd.github+json")
+    if (token.isNotBlank() && url.contains("api.github.com")) connection.setRequestProperty("Authorization", "Bearer $token")
+    return connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }.also { connection.disconnect() }
+}
+private fun requestArray(url: String): org.json.JSONArray {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.connectTimeout = 10000
+    connection.readTimeout = 15000
+    connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
+    return connection.inputStream.bufferedReader().use { org.json.JSONArray(it.readText()) }.also { connection.disconnect() }
+}
+private fun formatBytes(bytes: Long): String = if (bytes <= 0) "—" else String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+private fun ageInDays(date: String): Int = runCatching {
+    val d = java.time.LocalDate.parse(date.take(10))
+    java.time.temporal.ChronoUnit.DAYS.between(d, java.time.LocalDate.now()).toInt()
+}.getOrDefault(Int.MAX_VALUE)
+private fun startDownload(context: Context, item: AppRelease) {
+    if (item.downloadUrl.isBlank()) return
+    val request = DownloadManager.Request(Uri.parse(item.downloadUrl))
+        .setTitle(item.name + " " + item.version)
+        .setDescription("Загрузка через VersionHunterX")
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, item.name.replace("/", "_") + ".apk")
+        .setAllowedOverMetered(true)
+        .setAllowedOverRoaming(false)
+    (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+}
+private fun openUrl(context: Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
