@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -293,7 +294,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             val repos = json.optJSONArray("items")
             for (i in 0 until (repos?.length() ?: 0)) {
                 val repo = repos!!.getJSONObject(i)
-                val releases = requestJson("https://api.github.com/repos/${repo.getString("full_name")}/releases?per_page=5", token)
+                val releases = requestArray("https://api.github.com/repos/${repo.getString("full_name")}/releases?per_page=5")
                 for (j in 0 until minOf(releases.length(), 5)) {
                     val rel = releases.getJSONObject(j)
                     val assets = rel.optJSONArray("assets")
