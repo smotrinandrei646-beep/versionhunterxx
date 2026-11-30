@@ -240,13 +240,27 @@ private fun VersionHunterApp() {
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
-                            Text("VersionHunterX", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                            Text("DISCOVER • DOWNLOAD • UPDATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(15.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Radar, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
+                            }
+                            Column {
+                                Text("VersionHunterX", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                                Text("APP DISCOVERY CENTER", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            }
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Настройки") }
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Default.Tune, "Настройки")
+                        }
                     }
                 )
             },
@@ -301,8 +315,10 @@ private fun VersionHunterApp() {
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
                         singleLine = true,
-                        label = { Text("Название или owner/repo") },
+                        label = { Text("Что будем искать?") },
+                        placeholder = { Text("Например: Minecraft, VLC или owner/repo") },
                         trailingIcon = {
                             Row {
                                 IconButton(onClick = {
@@ -656,32 +672,73 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
     val context = LocalContext.current
     var showChangelog by remember(item.pageUrl, item.version) { mutableStateOf(false) }
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Apps, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("${item.source} • ${item.version}", style = MaterialTheme.typography.labelMedium)
+                    Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2)
+                    Text(item.source, style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 }
                 IconButton(onClick = onFavorite) {
-                    Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Избранное")
+                    Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        "Избранное", tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (item.description.isNotBlank()) Text(item.description, maxLines = 3, style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(5.dp))
-            Text("Дата: ${item.date}  •  Размер: ${item.size}  •  ★ ${item.stars}", style = MaterialTheme.typography.labelSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onDownload, enabled = item.downloadUrl.isNotBlank()) { Icon(Icons.Default.Download, null); Spacer(Modifier.width(4.dp)); Text("Скачать") }
-                OutlinedButton(onClick = onOpen) { Text("Открыть") }
-                TextButton(onClick = onShare) { Icon(Icons.Default.Share, null); Text("Поделиться") }
-                TextButton(onClick = { openUrl(context, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal вручную") }
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                SuggestionChip(onClick = {}, label = { Text(item.version, maxLines = 1) })
+                if (item.prerelease) SuggestionChip(onClick = {}, label = { Text("Pre-release") })
+                SuggestionChip(onClick = {}, label = { Text("★ ${item.stars}") })
             }
-            if (item.changelog.isNotBlank()) {
-                TextButton(onClick = { showChangelog = true }) { Text("Что нового в этой версии") }
+            if (item.description.isNotBlank()) {
+                Text(item.description, maxLines = 3, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("ОБНОВЛЕНО", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(item.date.ifBlank { "Дата неизвестна" }, style = MaterialTheme.typography.labelLarge)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("РАЗМЕР APK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(item.size, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onDownload, enabled = item.downloadUrl.isNotBlank(),
+                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp)) {
+                    Icon(Icons.Default.Download, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (item.downloadUrl.isBlank()) "Нет APK" else "Скачать APK")
+                }
+                OutlinedButton(onClick = onOpen, shape = RoundedCornerShape(15.dp)) {
+                    Icon(Icons.Default.OpenInNew, null)
+                    Spacer(Modifier.width(5.dp))
+                    Text("Источник")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onShare) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(5.dp)); Text("Поделиться") }
+                if (item.changelog.isNotBlank()) {
+                    TextButton(onClick = { showChangelog = true }) { Text("Что нового") }
+                }
+                TextButton(onClick = { openUrl(context, "https://www.virustotal.com/gui/home/url") }) { Text("VirusTotal") }
             }
         }
     }
