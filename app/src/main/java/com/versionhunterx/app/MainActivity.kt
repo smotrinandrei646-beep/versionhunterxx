@@ -991,17 +991,21 @@ private suspend fun searchSources(query: String, selected: String, token: String
         }.onFailure { errors += "GitHub: ${it.message ?: "ошибка запроса"}" }
     }
 
-    // Codeberg: сначала проекты, затем их реальные релизы и прикреплённые APK.
-    if (!exact && (selected == "Все источники" || selected == "Codeberg")) {
+    // Codeberg: ищем проекты по имени, затем проверяем вложения опубликованных релизов.
+    if (selected == "Все источники" || selected == "Codeberg") {
         runCatching {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val json = requestJson("https://codeberg.org/api/v1/repos/search?q=$encoded&limit=$resultsLimit", "")
-            val repos = json.optJSONArray("data") ?: org.json.JSONArray()
+            val repos = if (exact) {
+                org.json.JSONArray().put(requestJson("https://codeberg.org/api/v1/repos/$query", ""))
+            } else {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                requestJson("https://codeberg.org/api/v1/repos/search?q=$encoded&limit=$resultsLimit", "")
+                    .optJSONArray("data") ?: org.json.JSONArray()
+            }
 
             for (i in 0 until repos.length()) {
                 val repo = repos.getJSONObject(i)
                 val fullName = repo.optString("full_name")
-                if (fullName.isBlank()) continue
+                if (fullName.isBlank() || !fullName.contains(query, ignoreCase = true)) continue
                 val releases = requestArray("https://codeberg.org/api/v1/repos/$fullName/releases?limit=30")
 
                 for (j in 0 until minOf(releases.length(), 30)) {
@@ -1037,17 +1041,22 @@ private suspend fun searchSources(query: String, selected: String, token: String
         }.onFailure { errors += "Codeberg: ${it.message ?: "ошибка запроса"}" }
     }
 
-    // GitLab: учитываем только APK-ссылки, которые прикреплены к объекту Release.
-    if (!exact && (selected == "Все источники" || selected == "GitLab")) {
+    // GitLab: учитываем только APK-ссылки, прикреплённые к опубликованным Release.
+    if (selected == "Все источники" || selected == "GitLab") {
         runCatching {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val projects = requestArray("https://gitlab.com/api/v4/projects?search=$encoded&per_page=$resultsLimit")
+            val projects = if (exact) {
+                val encodedPath = URLEncoder.encode(query, "UTF-8")
+                org.json.JSONArray().put(requestJson("https://gitlab.com/api/v4/projects/$encodedPath", ""))
+            } else {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                requestArray("https://gitlab.com/api/v4/projects?search=$encoded&per_page=$resultsLimit")
+            }
 
             for (i in 0 until projects.length()) {
                 val project = projects.getJSONObject(i)
                 val projectId = project.optLong("id")
-                if (projectId <= 0L) continue
                 val projectName = project.optString("path_with_namespace")
+                if (projectId <= 0L || projectName.isBlank() || !projectName.contains(query, ignoreCase = true)) continue
                 val releases = requestArray("https://gitlab.com/api/v4/projects/$projectId/releases?per_page=30")
 
                 for (j in 0 until minOf(releases.length(), 30)) {
