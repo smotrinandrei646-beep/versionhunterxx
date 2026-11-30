@@ -3,6 +3,7 @@ package com.versionhunterx.app
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -12,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,14 +85,22 @@ private fun VersionHunterApp() {
     var recents by remember { mutableStateOf(prefs.getStringSet("recent", emptySet())?.toList() ?: emptyList()) }
     var token by remember { mutableStateOf(prefs.getString("github_token", "") ?: "") }
     var showSettings by remember { mutableStateOf(false) }
-    var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+    var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", if (prefs.getBoolean("dark", true)) "dark" else "light") ?: "dark") }
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (themeMode) { "light" -> false; "dark", "amoled" -> true; else -> systemDark }
     var wifiOnly by remember { mutableStateOf(prefs.getBoolean("wifi_only", false)) }
+    var notificationsEnabled by remember { mutableStateOf(prefs.getBoolean("notifications_enabled", false)) }
+    var notificationHours by remember { mutableStateOf(prefs.getInt("notification_hours", 12).coerceIn(6, 24)) }
     var installCandidate by remember { mutableStateOf<DownloadRow?>(null) }
     var installWarning by remember { mutableStateOf("") }
     var installedApps by remember { mutableStateOf(listOf<InstalledAppRow>()) }
     var appFilter by remember { mutableStateOf("") }
     var updateChecking by remember { mutableStateOf(false) }
     var updateStatuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    LaunchedEffect(notificationsEnabled, notificationHours) {
+        configureFavoriteUpdateWork(context, notificationsEnabled, notificationHours)
+    }
 
     LaunchedEffect(tab) {
         if (tab == 3) {
@@ -128,7 +138,10 @@ private fun VersionHunterApp() {
                 put("favorites", saveFavoriteItems(favoriteItems))
                 put("recent", org.json.JSONArray(recents))
                 put("dark", dark)
+                put("themeMode", themeMode)
                 put("wifiOnly", wifiOnly)
+                put("notificationsEnabled", notificationsEnabled)
+                put("notificationHours", notificationHours)
                 put("apkArch", apkArch)
                 put("resultsLimit", resultsLimit)
                 put("hidePre", hidePre)
@@ -149,8 +162,10 @@ private fun VersionHunterApp() {
             favoriteItems = loadFavoriteItems(backup.optString("favorites", "[]"))
             favorites = favoriteItems.map { it.pageUrl }.toSet()
             recents = backup.optJSONArray("recent")?.let { array -> (0 until array.length()).map { array.optString(it) } } ?: emptyList()
-            dark = backup.optBoolean("dark", true)
+            themeMode = backup.optString("themeMode", if (backup.optBoolean("dark", true)) "dark" else "light")
             wifiOnly = backup.optBoolean("wifiOnly", false)
+            notificationsEnabled = backup.optBoolean("notificationsEnabled", false)
+            notificationHours = backup.optInt("notificationHours", 12).coerceIn(6, 24)
             apkArch = backup.optString("apkArch", "Любая архитектура")
             resultsLimit = backup.optInt("resultsLimit", 8).coerceIn(5, 30)
             hidePre = backup.optBoolean("hidePre", true)
@@ -161,12 +176,27 @@ private fun VersionHunterApp() {
                 .putStringSet("favorites", favorites)
                 .putStringSet("recent", recents.toSet())
                 .putBoolean("dark", dark)
+                .putString("theme_mode", themeMode)
                 .putBoolean("wifi_only", wifiOnly)
+                .putBoolean("notifications_enabled", notificationsEnabled)
+                .putInt("notification_hours", notificationHours)
                 .putString("apk_arch", apkArch)
                 .putInt("results_limit", resultsLimit)
                 .apply()
             message = "Резервная копия восстановлена. Текущий GitHub-токен сохранён отдельно."
         }.onFailure { message = "Не удалось восстановить копию: ${it.message}" }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            notificationsEnabled = true
+            prefs.edit().putBoolean("notifications_enabled", true).apply()
+            message = "Уведомления об обновлениях включены."
+        } else {
+            notificationsEnabled = false
+            prefs.edit().putBoolean("notifications_enabled", false).apply()
+            message = "Разрешите уведомления в настройках Android, чтобы получать сообщения об обновлениях."
+        }
     }
 
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -176,8 +206,8 @@ private fun VersionHunterApp() {
 
     val colors = if (dark) darkColorScheme(
         primary = androidx.compose.ui.graphics.Color(0xFFB58AFF),
-        background = androidx.compose.ui.graphics.Color(0xFF090811),
-        surface = androidx.compose.ui.graphics.Color(0xFF151321)
+        background = if (themeMode == "amoled") androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFF090811),
+        surface = if (themeMode == "amoled") androidx.compose.ui.graphics.Color(0xFF080808) else androidx.compose.ui.graphics.Color(0xFF151321)
     ) else lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF7042C5))
 
     MaterialTheme(colorScheme = colors) {
@@ -481,10 +511,58 @@ private fun VersionHunterApp() {
                 title = { Text("Настройки") },
                 text = {
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Тёмная тема", Modifier.weight(1f))
-                            Switch(checked = dark, onCheckedChange = { dark = it; prefs.edit().putBoolean("dark", it).apply() })
+                        var themeMenu by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { themeMenu = true }) {
+                                Text("Тема: " + when (themeMode) {
+                                    "system" -> "Системная"
+                                    "light" -> "Светлая"
+                                    "amoled" -> "AMOLED"
+                                    else -> "Тёмная"
+                                })
+                            }
+                            DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
+                                listOf("system" to "Системная", "light" to "Светлая", "dark" to "Тёмная", "amoled" to "AMOLED").forEach { (value, label) ->
+                                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                                        themeMode = value
+                                        prefs.edit().putString("theme_mode", value).putBoolean("dark", value != "light").apply()
+                                        themeMenu = false
+                                    })
+                                }
+                            }
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Уведомления об обновлениях")
+                                Text("Проверять избранные GitHub-релизы автоматически", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(checked = notificationsEnabled, onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                                    context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    notificationsEnabled = enabled
+                                    prefs.edit().putBoolean("notifications_enabled", enabled).apply()
+                                }
+                            })
+                        }
+                        if (notificationsEnabled) {
+                            var intervalMenu by remember { mutableStateOf(false) }
+                            Box {
+                                OutlinedButton(onClick = { intervalMenu = true }) { Text("Интервал проверки: каждые ${notificationHours} ч.") }
+                                DropdownMenu(expanded = intervalMenu, onDismissRequest = { intervalMenu = false }) {
+                                    listOf(6, 12, 24).forEach { hours ->
+                                        DropdownMenuItem(text = { Text("Каждые $hours часов") }, onClick = {
+                                            notificationHours = hours
+                                            prefs.edit().putInt("notification_hours", hours).apply()
+                                            intervalMenu = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                        Text("Проверяются только GitHub-релизы из избранного. Для фоновой проверки нужно подключение к интернету.", style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Только Wi-Fi")
