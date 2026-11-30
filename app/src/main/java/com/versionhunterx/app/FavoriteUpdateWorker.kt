@@ -81,7 +81,7 @@ class FavoriteUpdateWorker(
         return try {
             connection.connectTimeout = 10000
             connection.readTimeout = 15000
-            connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.4")
+            connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.5")
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             if (token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
             if (connection.responseCode !in 200..299) return null
