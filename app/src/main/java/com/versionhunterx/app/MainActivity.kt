@@ -530,7 +530,7 @@ private fun VersionHunterApp() {
                             val completedIds = downloadRows.filter { it.status == DownloadManager.STATUS_SUCCESSFUL || it.status == DownloadManager.STATUS_FAILED }.map { it.id }.toLongArray()
                             if (completedIds.isNotEmpty()) {
                                 manager.remove(*completedIds)
-                                completedIds.forEach { prefs.edit().remove("download_meta_$it").remove("download_hash_$it").apply() }
+                                completedIds.forEach { forgetTrackedDownload(context, it) }
                                 downloadRows = downloadRows.filterNot { it.id in completedIds.toSet() }
                             }
                         }, enabled = downloadRows.any { it.status == DownloadManager.STATUS_SUCCESSFUL || it.status == DownloadManager.STATUS_FAILED }) { Text("Очистить завершённые") }
@@ -560,17 +560,18 @@ private fun VersionHunterApp() {
                                     }
                                     if (row.verification.isNotBlank()) Text(row.verification, style = MaterialTheme.typography.bodySmall)
                                     if (row.status == DownloadManager.STATUS_SUCCESSFUL) {
-                                        Button(onClick = {
-                                            if (row.verification.contains("НЕ СОВПАДАЕТ")) {
-                                                installWarning = "Контрольная сумма APK не совпала с эталоном источника. Установка заблокирована."
-                                            } else {
-                                                installCandidate = row
-                                            }
-                                        }) { Text("Установить APK") }
+                                        val installBlocked = row.verification.contains("НЕ СОВПАДАЕТ") ||
+                                            row.verification.contains("не распознан как APK/ZIP") ||
+                                            row.verification.contains("невозможно проверить файл")
+                                        Button(
+                                            enabled = !installBlocked,
+                                            onClick = { installCandidate = row }
+                                        ) { Text(if (installBlocked) "Установка заблокирована" else "Установить APK") }
                                     }
                                     if (row.status == DownloadManager.STATUS_PENDING || row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PAUSED) {
                                         TextButton(onClick = {
                                             (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(row.id)
+                                            forgetTrackedDownload(context, row.id)
                                             downloadRows = downloadRows.filterNot { it.id == row.id }
                                         }) { Text("Отменить") }
                                     }
@@ -1139,6 +1140,7 @@ private fun requestArray(url: String, token: String = ""): org.json.JSONArray {
 private fun readDownloads(context: Context): List<DownloadRow> {
     val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     val prefs = context.getSharedPreferences("vhx", Context.MODE_PRIVATE)
+    val trackedIds = prefs.getStringSet("download_ids", emptySet())?.toSet().orEmpty()
     val cursor = manager.query(DownloadManager.Query())
     val rows = mutableListOf<DownloadRow>()
     cursor.use {
@@ -1150,24 +1152,32 @@ private fun readDownloads(context: Context): List<DownloadRow> {
         val uriCol = it.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
         while (it.moveToNext()) {
             val id = it.getLong(idCol)
+            if (id.toString() !in trackedIds) continue
             val status = it.getInt(statusCol)
             var verification = prefs.getString("download_hash_$id", "") ?: ""
             if (status == DownloadManager.STATUS_SUCCESSFUL && verification.isBlank()) {
                 val localUri = if (uriCol >= 0) it.getString(uriCol) else null
-                if (!localUri.isNullOrBlank()) {
-                    val actual = runCatching { sha256Of(context, Uri.parse(localUri)) }.getOrNull().orEmpty()
-                    if (actual.isNotBlank()) {
-                        val meta = runCatching { JSONObject(prefs.getString("download_meta_$id", "{}") ?: "{}") }.getOrDefault(JSONObject())
-                        val expected = meta.optString("sha256").lowercase(Locale.US)
-                        verification = if (expected.isNotBlank()) {
-                            if (actual.equals(expected, true)) "SHA-256: совпадает с контрольной суммой источника"
-                            else "ВНИМАНИЕ: SHA-256 НЕ СОВПАДАЕТ с контрольной суммой источника"
+                verification = when {
+                    localUri.isNullOrBlank() -> "ВНИМАНИЕ: невозможно проверить файл. Установка заблокирована."
+                    !hasApkZipSignature(context, Uri.parse(localUri)) ->
+                        "ВНИМАНИЕ: файл не распознан как APK/ZIP. Установка заблокирована."
+                    else -> {
+                        val actual = runCatching { sha256Of(context, Uri.parse(localUri)) }.getOrNull().orEmpty()
+                        if (actual.isBlank()) {
+                            "ВНИМАНИЕ: невозможно проверить файл. Установка заблокирована."
                         } else {
-                            "SHA-256: $actual • источник не предоставил эталон, совпадение не проверено"
+                            val meta = runCatching { JSONObject(prefs.getString("download_meta_$id", "{}") ?: "{}") }.getOrDefault(JSONObject())
+                            val expected = meta.optString("sha256").lowercase(Locale.US)
+                            if (expected.isNotBlank()) {
+                                if (actual.equals(expected, true)) "SHA-256: совпадает с контрольной суммой источника"
+                                else "ВНИМАНИЕ: SHA-256 НЕ СОВПАДАЕТ с контрольной суммой источника"
+                            } else {
+                                "ZIP/APK-заголовок распознан • SHA-256: $actual • источник не предоставил эталон"
+                            }
                         }
-                        prefs.edit().putString("download_hash_$id", verification).apply()
                     }
                 }
+                prefs.edit().putString("download_hash_$id", verification).apply()
             }
             rows += DownloadRow(id, it.getString(titleCol) ?: "Файл", status,
                 it.getLong(downloadedCol), it.getLong(totalCol), verification)
@@ -1175,6 +1185,17 @@ private fun readDownloads(context: Context): List<DownloadRow> {
     }
     return rows
 }
+private fun hasApkZipSignature(context: Context, uri: Uri): Boolean = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val header = ByteArray(4)
+        input.read(header) == 4 &&
+            header[0] == 0x50.toByte() &&
+            header[1] == 0x4B.toByte() &&
+            header[2] == 0x03.toByte() &&
+            header[3] == 0x04.toByte()
+    } ?: false
+}.getOrDefault(false)
+
 private fun sha256Of(context: Context, uri: Uri): String {
     val digest = MessageDigest.getInstance("SHA-256")
     context.contentResolver.openInputStream(uri)?.use { input ->
@@ -1244,6 +1265,17 @@ private fun ageInDays(date: String): Int = runCatching {
     val d = java.time.LocalDate.parse(date.take(10))
     java.time.temporal.ChronoUnit.DAYS.between(d, java.time.LocalDate.now()).toInt()
 }.getOrDefault(Int.MAX_VALUE)
+private fun forgetTrackedDownload(context: Context, id: Long) {
+    val prefs = context.getSharedPreferences("vhx", Context.MODE_PRIVATE)
+    val trackedIds = prefs.getStringSet("download_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+    trackedIds.remove(id.toString())
+    prefs.edit()
+        .putStringSet("download_ids", trackedIds)
+        .remove("download_meta_$id")
+        .remove("download_hash_$id")
+        .apply()
+}
+
 private fun startDownload(context: Context, item: AppRelease, wifiOnly: Boolean) {
     if (item.downloadUrl.isBlank() || !isHttpsUrl(item.downloadUrl)) return
     val safeName = item.name.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').take(80).ifBlank { "app" }
@@ -1256,7 +1288,11 @@ private fun startDownload(context: Context, item: AppRelease, wifiOnly: Boolean)
         .setAllowedOverMetered(!wifiOnly)
         .setAllowedOverRoaming(false)
     val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-    context.getSharedPreferences("vhx", Context.MODE_PRIVATE).edit()
+    val prefs = context.getSharedPreferences("vhx", Context.MODE_PRIVATE)
+    val trackedIds = prefs.getStringSet("download_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+    trackedIds += id.toString()
+    prefs.edit()
+        .putStringSet("download_ids", trackedIds)
         .putString("download_meta_$id", JSONObject().put("sha256", item.sha256).put("title", "${item.name} ${item.version}").toString())
         .apply()
 }
