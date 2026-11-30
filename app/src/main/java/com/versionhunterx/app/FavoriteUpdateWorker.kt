@@ -49,8 +49,9 @@ class FavoriteUpdateWorker(
                 if (parts.size < 2) continue
                 val owner = parts[0]
                 val repository = parts[1]
+                if (!owner.matches(Regex("^[A-Za-z0-9-]+$")) || !repository.matches(Regex("^[A-Za-z0-9_.-]+$"))) continue
                 val savedVersion = item.optString("version")
-                val latest = fetchLatestTag(owner, repository, token) ?: continue
+                val latest = fetchLatestApkTag(owner, repository, token) ?: continue
                 if (latest.isBlank() || latest.equals(savedVersion, ignoreCase = true)) continue
 
                 val notificationKey = "notified_${owner}_${repository}"
@@ -81,7 +82,7 @@ class FavoriteUpdateWorker(
         return try {
             connection.connectTimeout = 10000
             connection.readTimeout = 15000
-            connection.setRequestProperty("User-Agent", "VersionHunterX/2.0")
+            connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.4")
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             if (token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
             if (connection.responseCode !in 200..299) return null
