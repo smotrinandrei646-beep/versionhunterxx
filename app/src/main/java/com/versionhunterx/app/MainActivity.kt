@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -99,6 +102,42 @@ private fun VersionHunterApp() {
     var appFilter by remember { mutableStateOf("") }
     var updateChecking by remember { mutableStateOf(false) }
     var updateStatuses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var searchRequestId by remember { mutableStateOf(0) }
+
+    fun submitSearch(rawQuery: String) {
+        val searchText = rawQuery.trim()
+        if (searchText.isBlank()) {
+            message = "Введите название приложения или owner/repo."
+            return
+        }
+        query = searchText
+        searchRequestId += 1
+        val requestId = searchRequestId
+        loading = true
+        message = "Поиск по выбранным источникам…"
+        scope.launch {
+            try {
+                val found = searchSources(searchText, source, token, apkArch, resultsLimit)
+                if (requestId == searchRequestId) {
+                    results = found
+                    message = if (found.isEmpty()) "Ничего не найдено. Попробуйте другой запрос." else "Найдено релизов и проектов: ${found.size}"
+                    recents = (listOf(searchText) + recents).distinct().take(12)
+                    prefs.edit().putStringSet("recent", recents.toSet()).apply()
+                }
+            } catch (error: Exception) {
+                if (requestId == searchRequestId) {
+                    message = when {
+                        error.message?.contains("403") == true || error.message?.contains("rate limit", true) == true ->
+                            "GitHub ограничил частоту запросов. Добавьте токен в настройках или попробуйте позже."
+                        error.message?.contains("429") == true -> "Источник временно ограничил запросы. Попробуйте позже."
+                        else -> "Ошибка поиска: ${error.message ?: "проверьте интернет"}"
+                    }
+                }
+            } finally {
+                if (requestId == searchRequestId) loading = false
+            }
+        }
+    }
 
     LaunchedEffect(notificationsEnabled, notificationHours) {
         configureFavoriteUpdateWork(context, notificationsEnabled, notificationHours)
@@ -330,33 +369,22 @@ private fun VersionHunterApp() {
                                     }
                                     runCatching { voiceLauncher.launch(intent) }.onFailure { message = "Голосовой ввод недоступен на устройстве" }
                                 }) { Icon(Icons.Default.Mic, "Голосовой поиск") }
-                                IconButton(onClick = {
-                                    if (query.isNotBlank()) {
-                                        loading = true
-                                        scope.launch {
-                                            try {
-                                                val found = searchSources(query.trim(), source, token, apkArch, resultsLimit)
-                                                results = found
-                                                message = if (found.isEmpty()) "Ничего не найдено. Попробуйте другой запрос." else "Найдено релизов: ${found.size}"
-                                                recents = (listOf(query.trim()) + recents).distinct().take(12)
-                                                prefs.edit().putStringSet("recent", recents.toSet()).apply()
-                                            } catch (error: Exception) {
-                                                message = when {
-                                                    error.message?.contains("403") == true || error.message?.contains("rate limit", true) == true ->
-                                                        "GitHub ограничил частоту запросов. Добавьте токен в настройках или попробуйте позже."
-                                                    error.message?.contains("429") == true -> "Источник временно ограничил запросы. Попробуйте позже."
-                                                    else -> "Ошибка поиска: ${error.message ?: "проверьте интернет"}"
-                                                }
-                                            } finally {
-                                                loading = false
-                                            }
-                                        }
-                                    }
-                                }) { Icon(Icons.Default.ArrowForward, "Искать") }
+                                IconButton(onClick = { submitSearch(query) }) { Icon(Icons.Default.ArrowForward, "Искать") }
                             }
                         }
                     )
                     Spacer(Modifier.height(8.dp))
+                    Text("БЫСТРЫЙ ПОИСК", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(vertical = 3.dp)) {
+                        items(listOf("Minecraft", "VLC", "Firefox", "Telegram", "OBS Studio")) { quickQuery ->
+                            AssistChip(
+                                onClick = { submitSearch(quickQuery) },
+                                label = { Text(quickQuery) },
+                                leadingIcon = { Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            )
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         var expanded by remember { mutableStateOf(false) }
                         Box {
@@ -387,9 +415,9 @@ private fun VersionHunterApp() {
                     }
                     if (recents.isNotEmpty()) {
                         Text("Недавние запросы", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            recents.take(4).forEach { item ->
-                                AssistChip(onClick = { query = item }, label = { Text(item) })
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+                            items(recents) { item ->
+                                AssistChip(onClick = { submitSearch(item) }, label = { Text(item, maxLines = 1) })
                             }
                         }
                     }
@@ -409,6 +437,14 @@ private fun VersionHunterApp() {
                             "Размер" -> list.sortedByDescending { parseSizeBytes(it.size) }
                             else -> list.sortedByDescending { it.date }
                         } }
+                    if (!loading && visible.isEmpty()) {
+                        EmptyStateCard(
+                            Icons.Default.SearchOff,
+                            if (query.isBlank()) "Начни с поиска" else "Ничего не найдено",
+                            if (query.isBlank()) "Введи название приложения или нажми один из быстрых запросов выше."
+                            else "Попробуй другое название, проверь источник или сними часть фильтров."
+                        )
+                    }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                         items(visible) { item ->
                             ReleaseCard(
@@ -665,11 +701,21 @@ private fun VersionHunterApp() {
                         Text("Копия включает избранное, историю и настройки. GitHub-токен не экспортируется.", style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                         Text("GitHub", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        var showToken by remember { mutableStateOf(false) }
                         OutlinedTextField(
                             value = token,
                             onValueChange = { token = it; prefs.edit().putString("github_token", it).apply() },
                             label = { Text("GitHub token (необязательно)") },
-                            singleLine = true
+                            singleLine = true,
+                            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showToken = !showToken }) {
+                                    Icon(
+                                        if (showToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (showToken) "Скрыть токен" else "Показать токен"
+                                    )
+                                }
+                            }
                         )
                         Text("Токен хранится локально. Не отправляйте его другим людям.", style = MaterialTheme.typography.bodySmall)
                         var limitMenu by remember { mutableStateOf(false) }
@@ -768,7 +814,11 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
         AlertDialog(
             onDismissRequest = { showChangelog = false },
             title = { Text("Изменения • ${item.version}") },
-            text = { Text(item.changelog, style = MaterialTheme.typography.bodyMedium) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text(item.changelog, style = MaterialTheme.typography.bodyMedium)
+                }
+            },
             confirmButton = { TextButton(onClick = { showChangelog = false }) { Text("Закрыть") } }
         )
     }
@@ -1057,11 +1107,13 @@ private fun ageInDays(date: String): Int = runCatching {
 }.getOrDefault(Int.MAX_VALUE)
 private fun startDownload(context: Context, item: AppRelease, wifiOnly: Boolean) {
     if (item.downloadUrl.isBlank()) return
+    val safeName = item.name.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').take(80).ifBlank { "app" }
+    val safeVersion = item.version.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').take(40).ifBlank { "release" }
     val request = DownloadManager.Request(Uri.parse(item.downloadUrl))
         .setTitle(item.name + " " + item.version)
         .setDescription("Загрузка через VersionHunterX")
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, item.name.replace("/", "_") + ".apk")
+        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "${safeName}_${safeVersion}.apk")
         .setAllowedOverMetered(!wifiOnly)
         .setAllowedOverRoaming(false)
     val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
