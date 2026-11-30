@@ -555,7 +555,7 @@ private fun VersionHunterApp() {
                                     SuggestionChip(onClick = {}, label = { Text(statusText) })
                                     if (row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PAUSED) {
                                         val progress = if (row.total > 0) row.downloaded.toFloat() / row.total.toFloat() else 0f
-                                        LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                                        LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
                                         Text(if (row.total > 0) "${(progress * 100).toInt()}%" else "Получение данных…")
                                     }
                                     if (row.verification.isNotBlank()) Text(row.verification, style = MaterialTheme.typography.bodySmall)
