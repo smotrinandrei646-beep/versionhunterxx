@@ -123,7 +123,7 @@ private fun VersionHunterApp() {
                 val found = searchSources(searchText, source, token, apkArch, resultsLimit)
                 if (requestId == searchRequestId) {
                     results = found
-                    message = if (found.isEmpty()) "Ничего не найдено. Попробуйте другой запрос." else "Найдено релизов и проектов: ${found.size}"
+                    message = if (found.isEmpty()) "Не найдено опубликованных релизов с APK. Попробуйте другое название или архитектуру." else "Найдено APK-релизов: ${found.size}"
                     recents = (listOf(searchText) + recents).distinct().take(12)
                     prefs.edit().putStringSet("recent", recents.toSet()).apply()
                 }
@@ -388,6 +388,11 @@ private fun VersionHunterApp() {
                             )
                         }
                     }
+                    Text(
+                        "Показываются только APK, прикреплённые к опубликованным релизам.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         var expanded by remember { mutableStateOf(false) }
                         Box {
@@ -897,105 +902,217 @@ private suspend fun searchSources(query: String, selected: String, token: String
     val output = mutableListOf<AppRelease>()
     val errors = mutableListOf<String>()
     val exact = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").matches(query)
+
+    // GitHub: показываем только опубликованные релизы с подходящим APK в assets.
     if (selected == "Мои репозитории" && token.isNotBlank()) {
         runCatching {
             val repos = requestArray("https://api.github.com/user/repos?per_page=100&sort=updated", token)
             for (i in 0 until repos.length()) {
-                val repo = repos.getJSONObject(i); val fullName = repo.optString("full_name")
-                if (query.isNotBlank() && !fullName.contains(query, true)) continue
-                val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30", token)
-                for (j in 0 until minOf(releases.length(), 30)) {
-                    val rel = releases.getJSONObject(j); val assets = rel.optJSONArray("assets")
-                    var apkUrl = ""; var size = "—"; var expectedSha256 = ""
-                    for (k in 0 until (assets?.length() ?: 0)) { val asset = assets!!.getJSONObject(k); if (asset.optString("name").endsWith(".apk", true) && apkAssetMatches(asset.optString("name"), apkArch)) { apkUrl = asset.optString("browser_download_url"); size = formatBytes(asset.optLong("size")); expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US); break } }
-                    output += AppRelease(fullName, rel.optString("tag_name", "release"), repo.optString("description"), rel.optString("published_at").take(10), size, repo.optInt("stargazers_count"), "GitHub • Мои", apkUrl, rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease"), rel.optString("body").take(12000), expectedSha256)
-                }
-            }
-        }.onFailure { errors += "GitHub (мои репозитории): ${it.message ?: "ошибка запроса"}" }
-    }
-    if (selected == "Все источники" || selected == "GitHub") {
-        runCatching {
-            val encoded = URLEncoder.encode(if (exact) "repo:$query" else "$query in:name", "UTF-8")
-            val repos = if (exact) {
-                org.json.JSONArray().put(requestJson("https://api.github.com/repos/$query", token))
-            } else {
-                requestJson("https://api.github.com/search/repositories?q=$encoded&per_page=$resultsLimit", token).optJSONArray("items")
-                    ?: org.json.JSONArray()
-            }
-            for (i in 0 until repos.length()) {
                 val repo = repos.getJSONObject(i)
                 val fullName = repo.optString("full_name")
-                val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30")
+                if (query.isNotBlank() && !fullName.contains(query, true)) continue
+
+                val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30", token)
                 for (j in 0 until minOf(releases.length(), 30)) {
                     val rel = releases.getJSONObject(j)
+                    if (rel.optBoolean("draft")) continue
                     val assets = rel.optJSONArray("assets")
                     var apkUrl = ""
                     var size = "—"
                     var expectedSha256 = ""
                     for (k in 0 until (assets?.length() ?: 0)) {
                         val asset = assets!!.getJSONObject(k)
-                        if (asset.optString("name").endsWith(".apk", true) && apkAssetMatches(asset.optString("name"), apkArch)) {
+                        val assetName = asset.optString("name")
+                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch)) {
                             apkUrl = asset.optString("browser_download_url")
                             size = formatBytes(asset.optLong("size"))
                             expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
                             break
                         }
                     }
-                    output += AppRelease(
-                        repo.optString("full_name"), rel.optString("tag_name", "release"),
-                        repo.optString("description"), rel.optString("published_at").take(10),
-                        size, repo.optInt("stargazers_count"), "GitHub", apkUrl,
-                        rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease"),
-                        rel.optString("body").take(12000), expectedSha256
-                    )
+                    if (apkUrl.isNotBlank()) {
+                        output += AppRelease(
+                            fullName, rel.optString("tag_name", "release"), repo.optString("description"),
+                            rel.optString("published_at").take(10), size, repo.optInt("stargazers_count"),
+                            "GitHub • Мои", apkUrl, rel.optString("html_url", repo.optString("html_url")),
+                            rel.optBoolean("prerelease"), rel.optString("body").take(12000), expectedSha256
+                        )
+                    }
+                }
+            }
+        }.onFailure { errors += "GitHub (мои репозитории): ${it.message ?: "ошибка запроса"}" }
+    }
+
+    if (selected == "Все источники" || selected == "GitHub") {
+        runCatching {
+            val encoded = URLEncoder.encode(if (exact) "repo:$query" else "$query in:name", "UTF-8")
+            val repos = if (exact) {
+                org.json.JSONArray().put(requestJson("https://api.github.com/repos/$query", token))
+            } else {
+                requestJson("https://api.github.com/search/repositories?q=$encoded&per_page=$resultsLimit", token)
+                    .optJSONArray("items") ?: org.json.JSONArray()
+            }
+
+            for (i in 0 until repos.length()) {
+                val repo = repos.getJSONObject(i)
+                val fullName = repo.optString("full_name")
+                if (fullName.isBlank()) continue
+                val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30", token)
+
+                for (j in 0 until minOf(releases.length(), 30)) {
+                    val rel = releases.getJSONObject(j)
+                    if (rel.optBoolean("draft")) continue
+                    val assets = rel.optJSONArray("assets")
+                    var apkUrl = ""
+                    var size = "—"
+                    var expectedSha256 = ""
+
+                    for (k in 0 until (assets?.length() ?: 0)) {
+                        val asset = assets!!.getJSONObject(k)
+                        val assetName = asset.optString("name")
+                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch)) {
+                            apkUrl = asset.optString("browser_download_url")
+                            size = formatBytes(asset.optLong("size"))
+                            expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
+                            break
+                        }
+                    }
+
+                    if (apkUrl.isNotBlank()) {
+                        output += AppRelease(
+                            fullName, rel.optString("tag_name", "release"), repo.optString("description"),
+                            rel.optString("published_at").take(10), size, repo.optInt("stargazers_count"),
+                            "GitHub", apkUrl, rel.optString("html_url", repo.optString("html_url")),
+                            rel.optBoolean("prerelease"), rel.optString("body").take(12000), expectedSha256
+                        )
+                    }
                 }
             }
         }.onFailure { errors += "GitHub: ${it.message ?: "ошибка запроса"}" }
     }
+
+    // Codeberg: сначала проекты, затем их реальные релизы и прикреплённые APK.
     if (!exact && (selected == "Все источники" || selected == "Codeberg")) {
         runCatching {
             val encoded = URLEncoder.encode(query, "UTF-8")
             val json = requestJson("https://codeberg.org/api/v1/repos/search?q=$encoded&limit=$resultsLimit", "")
-            val repos = json.optJSONArray("data")
-            for (i in 0 until (repos?.length() ?: 0)) {
-                val repo = repos!!.getJSONObject(i)
-                output += AppRelease(repo.optString("full_name"), "репозиторий", repo.optString("description"),
-                    repo.optString("updated_at").take(10), "—", repo.optInt("stars_count"), "Codeberg", "",
-                    repo.optString("html_url"))
+            val repos = json.optJSONArray("data") ?: org.json.JSONArray()
+
+            for (i in 0 until repos.length()) {
+                val repo = repos.getJSONObject(i)
+                val fullName = repo.optString("full_name")
+                if (fullName.isBlank()) continue
+                val releases = requestArray("https://codeberg.org/api/v1/repos/$fullName/releases?limit=30")
+
+                for (j in 0 until minOf(releases.length(), 30)) {
+                    val rel = releases.getJSONObject(j)
+                    if (rel.optBoolean("draft")) continue
+                    val assets = rel.optJSONArray("assets")
+                    var apkUrl = ""
+                    var size = "—"
+                    var expectedSha256 = ""
+
+                    for (k in 0 until (assets?.length() ?: 0)) {
+                        val asset = assets!!.getJSONObject(k)
+                        val assetName = asset.optString("name")
+                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch)) {
+                            apkUrl = asset.optString("browser_download_url")
+                            size = formatBytes(asset.optLong("size"))
+                            expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
+                            break
+                        }
+                    }
+
+                    if (apkUrl.isNotBlank()) {
+                        output += AppRelease(
+                            fullName, rel.optString("tag_name", "release"), repo.optString("description"),
+                            rel.optString("published_at", rel.optString("created_at")).take(10), size,
+                            repo.optInt("stars_count"), "Codeberg", apkUrl,
+                            rel.optString("html_url", repo.optString("html_url")),
+                            rel.optBoolean("prerelease"), rel.optString("body").take(12000), expectedSha256
+                        )
+                    }
+                }
             }
         }.onFailure { errors += "Codeberg: ${it.message ?: "ошибка запроса"}" }
     }
+
+    // GitLab: учитываем только APK-ссылки, которые прикреплены к объекту Release.
     if (!exact && (selected == "Все источники" || selected == "GitLab")) {
         runCatching {
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val json = requestArray("https://gitlab.com/api/v4/projects?search=$encoded&per_page=$resultsLimit")
-            for (i in 0 until json.length()) {
-                val repo = json.getJSONObject(i)
-                output += AppRelease(repo.optString("path_with_namespace"), "репозиторий", repo.optString("description"),
-                    repo.optString("last_activity_at").take(10), "—", repo.optInt("star_count"), "GitLab", "",
-                    repo.optString("web_url"))
+            val projects = requestArray("https://gitlab.com/api/v4/projects?search=$encoded&per_page=$resultsLimit")
+
+            for (i in 0 until projects.length()) {
+                val project = projects.getJSONObject(i)
+                val projectId = project.optLong("id")
+                if (projectId <= 0L) continue
+                val projectName = project.optString("path_with_namespace")
+                val releases = requestArray("https://gitlab.com/api/v4/projects/$projectId/releases?per_page=30")
+
+                for (j in 0 until minOf(releases.length(), 30)) {
+                    val rel = releases.getJSONObject(j)
+                    val links = rel.optJSONObject("assets")?.optJSONArray("links")
+                    var apkUrl = ""
+                    var apkSize = "—"
+
+                    for (k in 0 until (links?.length() ?: 0)) {
+                        val link = links!!.getJSONObject(k)
+                        val linkName = link.optString("name")
+                        val directUrl = link.optString("direct_asset_url")
+                        val regularUrl = link.optString("url")
+                        val candidateUrl = directUrl.ifBlank { regularUrl }
+                        val candidatePath = Uri.parse(candidateUrl).lastPathSegment.orEmpty()
+                        val apkName = if (linkName.endsWith(".apk", true)) linkName else candidatePath
+                        if (candidateUrl.isNotBlank() && apkName.endsWith(".apk", true) && apkAssetMatches(apkName, apkArch)) {
+                            apkUrl = candidateUrl
+                            break
+                        }
+                    }
+
+                    if (apkUrl.isNotBlank()) {
+                        val tag = rel.optString("tag_name", "release")
+                        val releasePage = project.optString("web_url") + "/-/releases/" + URLEncoder.encode(tag, "UTF-8")
+                        output += AppRelease(
+                            projectName, tag, project.optString("description"),
+                            rel.optString("released_at", rel.optString("created_at")).take(10),
+                            apkSize, project.optInt("star_count"), "GitLab", apkUrl,
+                            releasePage.ifBlank { project.optString("web_url") },
+                            false, rel.optString("description").take(12000)
+                        )
+                    }
+                }
             }
         }.onFailure { errors += "GitLab: ${it.message ?: "ошибка запроса"}" }
     }
+
+    // F-Droid: показываем только карточки, для которых индекс вернул прямой APK-файл.
     if (!exact && (selected == "Все источники" || selected == "F-Droid")) {
         runCatching {
             val encoded = URLEncoder.encode(query, "UTF-8")
             val json = requestJson("https://search.f-droid.org/?q=$encoded&format=json", "")
-            val packages = json.optJSONArray("packages")
-            for (i in 0 until (packages?.length() ?: 0)) {
-                val app = packages!!.getJSONObject(i)
-                output += AppRelease(app.optString("name"), app.optString("suggestedVersionName"),
-                    app.optString("summary"), app.optString("added").take(10), "—", 0, "F-Droid",
-                    app.optString("apkUrl"), app.optString("url"))
+            val packages = json.optJSONArray("packages") ?: org.json.JSONArray()
+
+            for (i in 0 until packages.length()) {
+                val app = packages.getJSONObject(i)
+                val apkUrl = app.optString("apkUrl")
+                val apkName = Uri.parse(apkUrl).lastPathSegment.orEmpty()
+                if (apkUrl.isBlank() || !apkName.endsWith(".apk", true) || !apkAssetMatches(apkName, apkArch)) continue
+
+                output += AppRelease(
+                    app.optString("name"), app.optString("suggestedVersionName"),
+                    app.optString("summary"), app.optString("added").take(10),
+                    "—", 0, "F-Droid", apkUrl, app.optString("url")
+                )
             }
         }.onFailure { errors += "F-Droid: ${it.message ?: "ошибка запроса"}" }
     }
+
     if (output.isEmpty() && errors.isNotEmpty()) {
         throw IllegalStateException(errors.joinToString("; "))
     }
-    output.distinctBy { it.pageUrl + it.version }
+    output.distinctBy { it.pageUrl + it.version + it.downloadUrl }
 }
-
 private fun requestJson(url: String, token: String): JSONObject {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
