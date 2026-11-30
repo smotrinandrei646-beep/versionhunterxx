@@ -498,7 +498,10 @@ private fun VersionHunterApp() {
                         val appName = favoriteItems.firstOrNull { it.pageUrl == url }?.name ?: url
                         Text("$appName: $status", style = MaterialTheme.typography.bodySmall)
                     }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    if (favoriteItems.isEmpty()) {
+                        EmptyStateCard(Icons.Default.FavoriteBorder, "Пока пусто", "Сохраняй интересные релизы на вкладке «Поиск» — они появятся здесь.")
+                    } else {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                         items(favoriteItems) { item ->
                             ReleaseCard(item, true, {
                                 favorites = favorites - item.pageUrl
@@ -511,8 +514,8 @@ private fun VersionHunterApp() {
                                 shareUrl(context, item.pageUrl, item.name)
                             }
                         }
+                        }
                     }
-                    if (favoriteItems.isEmpty()) EmptyStateCard(Icons.Default.FavoriteBorder, "Пока пусто", "Сохраняй интересные релизы на вкладке «Поиск» — они появятся здесь.")
                 } else if (tab == 2) {
                     SectionHeading(Icons.Default.Download, "Загрузки", "Управляй APK и проверяй ход загрузки")
                     Text("Статус обновляется автоматически • ${downloadRows.size} файлов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -528,7 +531,10 @@ private fun VersionHunterApp() {
                         }, enabled = downloadRows.any { it.status == DownloadManager.STATUS_SUCCESSFUL || it.status == DownloadManager.STATUS_FAILED }) { Text("Очистить завершённые") }
                         Button(onClick = { runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } }) { Text("Все загрузки") }
                     }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (downloadRows.isEmpty()) {
+                        EmptyStateCard(Icons.Default.Download, "Загрузок пока нет", "Когда начнёшь скачивать APK, прогресс и результаты проверки появятся здесь.")
+                    } else {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(downloadRows) { row ->
                             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -566,14 +572,19 @@ private fun VersionHunterApp() {
                                 }
                             }
                         }
+                        }
                     }
-                    if (downloadRows.isEmpty()) EmptyStateCard(Icons.Default.Download, "Загрузок пока нет", "Когда начнёшь скачивать APK, прогресс и результаты проверки появятся здесь.")
                 } else {
                     SectionHeading(Icons.Default.Apps, "Приложения", "Установленные приложения на этом устройстве")
                     OutlinedTextField(value = appFilter, onValueChange = { appFilter = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Фильтр приложений") })
                     Text("Открытие, сведения и системное удаление. Удаление подтверждается Android.", style = MaterialTheme.typography.bodySmall)
                     val filteredApps = installedApps.filter { it.label.contains(appFilter, true) || it.packageName.contains(appFilter, true) }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (installedApps.isEmpty()) {
+                        EmptyStateCard(Icons.Default.Apps, "Список пока пуст", "Установленные приложения появятся здесь после загрузки списка Android.")
+                    } else if (filteredApps.isEmpty()) {
+                        EmptyStateCard(Icons.Default.SearchOff, "Ничего не найдено", "Измени запрос фильтра и попробуй ещё раз.")
+                    } else {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(filteredApps, key = { it.packageName }) { app ->
                             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -595,9 +606,8 @@ private fun VersionHunterApp() {
                                 }
                             }
                         }
+                        }
                     }
-                    if (installedApps.isEmpty()) EmptyStateCard(Icons.Default.Apps, "Список пока пуст", "Установленные приложения появятся здесь после загрузки списка Android.")
-                    if (installedApps.isNotEmpty() && filteredApps.isEmpty()) EmptyStateCard(Icons.Default.SearchOff, "Ничего не найдено", "Измени запрос фильтра и попробуй ещё раз.")
                 }
             }
         }
