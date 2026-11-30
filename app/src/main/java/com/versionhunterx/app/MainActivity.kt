@@ -760,7 +760,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             val repos = requestArray("https://api.github.com/user/repos?per_page=100&sort=updated", token)
             for (i in 0 until repos.length()) {
                 val repo = repos.getJSONObject(i); val fullName = repo.optString("full_name")
-                if (query.isNotBlank() && !fullName.contains(query, true) && !repo.optString("description").contains(query, true)) continue
+                if (query.isNotBlank() && !fullName.contains(query, true)) continue
                 val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30", token)
                 for (j in 0 until minOf(releases.length(), 30)) {
                     val rel = releases.getJSONObject(j); val assets = rel.optJSONArray("assets")
@@ -773,7 +773,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
     }
     if (selected == "Все источники" || selected == "GitHub") {
         runCatching {
-            val encoded = URLEncoder.encode(if (exact) "repo:$query" else query, "UTF-8")
+            val encoded = URLEncoder.encode(if (exact) "repo:$query" else "$query in:name", "UTF-8")
             val repos = if (exact) {
                 org.json.JSONArray().put(requestJson("https://api.github.com/repos/$query", token))
             } else {
@@ -1038,7 +1038,7 @@ private fun shareUrl(context: Context, url: String, title: String) {
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, "$title\\n$url")
+        putExtra(Intent.EXTRA_TEXT, "$title\n$url")
     }
     runCatching { context.startActivity(Intent.createChooser(intent, "Поделиться ссылкой")) }
 }
