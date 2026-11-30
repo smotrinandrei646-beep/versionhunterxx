@@ -42,10 +42,30 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace assembleDebug
 
+      - name: Verify APK output
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          APK_SIZE=$(stat -c '%s' app/build/outputs/apk/debug/app-debug.apk)
+          echo "APK_SIZE=$APK_SIZE" >> "$GITHUB_ENV"
+          echo "APK size: $APK_SIZE bytes"
+          test "$APK_SIZE" -gt 1000000
+
+      - name: Write build summary
+        if: success()
+        run: |
+          {
+            echo "## VersionHunterX 1.2.3"
+            echo ""
+            echo "- Build: successful"
+            echo "- APK: VersionHunterX-1.2.3-debug"
+            echo "- Size: $APK_SIZE bytes"
+            echo "- Commit: \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: VersionHunterX-1.2.2-debug
+          name: VersionHunterX-1.2.3-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
