@@ -910,7 +910,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             for (i in 0 until repos.length()) {
                 val repo = repos.getJSONObject(i)
                 val fullName = repo.optString("full_name")
-                if (query.isNotBlank() && !fullName.contains(query, true)) continue
+                if (query.isNotBlank() && !matchesRepositoryName(fullName, query)) continue
 
                 val releases = requestArray("https://api.github.com/repos/$fullName/releases?per_page=30", token)
                 for (j in 0 until minOf(releases.length(), 30)) {
@@ -1005,7 +1005,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
             for (i in 0 until repos.length()) {
                 val repo = repos.getJSONObject(i)
                 val fullName = repo.optString("full_name")
-                if (fullName.isBlank() || !fullName.contains(query, ignoreCase = true)) continue
+                if (fullName.isBlank() || !matchesRepositoryName(fullName, query)) continue
                 val releases = requestArray("https://codeberg.org/api/v1/repos/$fullName/releases?limit=30")
 
                 for (j in 0 until minOf(releases.length(), 30)) {
@@ -1056,7 +1056,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                 val project = projects.getJSONObject(i)
                 val projectId = project.optLong("id")
                 val projectName = project.optString("path_with_namespace")
-                if (projectId <= 0L || projectName.isBlank() || !projectName.contains(query, ignoreCase = true)) continue
+                if (projectId <= 0L || projectName.isBlank() || !matchesRepositoryName(projectName, query)) continue
                 val releases = requestArray("https://gitlab.com/api/v4/projects/$projectId/releases?per_page=30")
 
                 for (j in 0 until minOf(releases.length(), 30)) {
@@ -1208,6 +1208,12 @@ private fun loadFavoriteItems(raw: String): List<AppRelease> = runCatching {
             o.optString("downloadUrl"), o.optString("pageUrl"), o.optBoolean("prerelease"), o.optString("changelog"), o.optString("sha256"))
     }
 }.getOrDefault(emptyList())
+private fun matchesRepositoryName(candidate: String, query: String): Boolean {
+    val normalizedQuery = query.lowercase(Locale.US).filter { it.isLetterOrDigit() }
+    val normalizedCandidate = candidate.lowercase(Locale.US).filter { it.isLetterOrDigit() }
+    return normalizedQuery.isNotBlank() && normalizedCandidate.contains(normalizedQuery)
+}
+
 private fun apkAssetMatches(name: String, arch: String): Boolean {
     if (arch == "Любая архитектура") return true
     val lower = name.lowercase(Locale.US)
