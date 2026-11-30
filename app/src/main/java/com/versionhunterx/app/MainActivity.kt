@@ -1249,11 +1249,27 @@ private suspend fun checkFavoriteUpdates(items: List<AppRelease>, token: String)
             val parts = uri.pathSegments
             if (parts.size < 2) return@runCatching "Не удалось определить репозиторий"
             val owner = parts[0]; val repoName = parts[1]
-            val latest = requestJson("https://api.github.com/repos/$owner/$repoName/releases/latest", token).optString("tag_name")
+            if (!owner.matches(Regex("^[A-Za-z0-9-]+$")) || !repoName.matches(Regex("^[A-Za-z0-9_.-]+$"))) {
+                return@runCatching "Некорректная ссылка на GitHub-репозиторий"
+            }
+            val releases = requestArray("https://api.github.com/repos/$owner/$repoName/releases?per_page=30", token)
+            var latest = ""
+            for (index in 0 until releases.length()) {
+                val release = releases.optJSONObject(index) ?: continue
+                if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue
+                val assets = release.optJSONArray("assets") ?: continue
+                val hasApk = (0 until assets.length()).any { assetIndex ->
+                    assets.optJSONObject(assetIndex)?.optString("name")?.endsWith(".apk", true) == true
+                }
+                if (hasApk) {
+                    latest = release.optString("tag_name")
+                    if (latest.isNotBlank()) break
+                }
+            }
             when {
-                latest.isBlank() -> "Нет опубликованных релизов"
-                latest.equals(item.version, true) -> "Установлена последняя версия ($latest)"
-                else -> "Доступна версия $latest (сохранено: ${item.version})"
+                latest.isBlank() -> "Нет опубликованных релизов с APK"
+                latest.equals(item.version, true) -> "Последняя версия с APK: $latest"
+                else -> "Доступен релиз с APK $latest (сохранено: ${item.version})"
             }
         }.getOrElse { "Ошибка проверки: ${it.message ?: "нет ответа"}" }
         item.pageUrl to result
