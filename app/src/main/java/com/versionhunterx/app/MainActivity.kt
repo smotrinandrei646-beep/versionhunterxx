@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -586,7 +587,11 @@ private fun VersionHunterApp() {
                 onDismissRequest = { showSettings = false },
                 title = { Text("Настройки") },
                 text = {
-                    Column {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Внешний вид", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         var themeMenu by remember { mutableStateOf(false) }
                         Box {
                             OutlinedButton(onClick = { themeMenu = true }) {
@@ -607,6 +612,8 @@ private fun VersionHunterApp() {
                                 }
                             }
                         }
+                        HorizontalDivider()
+                        Text("Обновления", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Уведомления об обновлениях")
@@ -639,6 +646,8 @@ private fun VersionHunterApp() {
                             }
                         }
                         Text("Проверяются только GitHub-релизы из избранного. Для фоновой проверки нужно подключение к интернету.", style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider()
+                        Text("Загрузки", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Только Wi-Fi")
@@ -646,11 +655,15 @@ private fun VersionHunterApp() {
                             }
                             Switch(checked = wifiOnly, onCheckedChange = { wifiOnly = it; prefs.edit().putBoolean("wifi_only", it).apply() })
                         }
+                        HorizontalDivider()
+                        Text("Резервная копия", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { backupLauncher.launch("VersionHunterX-backup.json") }) { Text("Создать копию") }
                             OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("application/json", "text/*")) }) { Text("Восстановить") }
                         }
                         Text("Копия включает избранное, историю и настройки. GitHub-токен не экспортируется.", style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider()
+                        Text("GitHub", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = token,
                             onValueChange = { token = it; prefs.edit().putString("github_token", it).apply() },
