@@ -20,7 +20,6 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -76,8 +75,8 @@ class FavoriteUpdateWorker(
         }
     }
 
-    private fun fetchLatestTag(owner: String, repository: String, token: String): String? {
-        val connection = URL("https://api.github.com/repos/$owner/$repository/releases/latest")
+    private fun fetchLatestApkTag(owner: String, repository: String, token: String): String? {
+        val connection = URL("https://api.github.com/repos/$owner/$repository/releases?per_page=30")
             .openConnection() as HttpURLConnection
         return try {
             connection.connectTimeout = 10000
@@ -86,8 +85,21 @@ class FavoriteUpdateWorker(
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             if (token.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
             if (connection.responseCode !in 200..299) return null
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                .optString("tag_name")
+
+            val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+            for (index in 0 until releases.length()) {
+                val release = releases.optJSONObject(index) ?: continue
+                if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue
+                val assets = release.optJSONArray("assets") ?: continue
+                val hasApk = (0 until assets.length()).any { assetIndex ->
+                    assets.optJSONObject(assetIndex)?.optString("name")?.endsWith(".apk", true) == true
+                }
+                if (hasApk) {
+                    val tag = release.optString("tag_name")
+                    if (tag.isNotBlank()) return tag
+                }
+            }
+            null
         } finally {
             connection.disconnect()
         }
