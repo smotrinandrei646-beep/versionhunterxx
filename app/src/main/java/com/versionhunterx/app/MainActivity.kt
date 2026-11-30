@@ -215,25 +215,47 @@ private fun VersionHunterApp() {
             surface = androidx.compose.ui.graphics.Color(0xFF050505)
         )
         dark -> darkColorScheme(
-            primary = androidx.compose.ui.graphics.Color(0xFFB58AFF),
-            background = androidx.compose.ui.graphics.Color(0xFF090811),
-            surface = androidx.compose.ui.graphics.Color(0xFF151321)
+            primary = androidx.compose.ui.graphics.Color(0xFFC6A4FF),
+            onPrimary = androidx.compose.ui.graphics.Color(0xFF241044),
+            secondary = androidx.compose.ui.graphics.Color(0xFFE0B8FF),
+            tertiary = androidx.compose.ui.graphics.Color(0xFFFFB8D2),
+            background = androidx.compose.ui.graphics.Color(0xFF080711),
+            surface = androidx.compose.ui.graphics.Color(0xFF12101D),
+            surfaceVariant = androidx.compose.ui.graphics.Color(0xFF211B30),
+            outline = androidx.compose.ui.graphics.Color(0xFF514663)
         )
-        else -> lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF7042C5))
+        else -> lightColorScheme(
+            primary = androidx.compose.ui.graphics.Color(0xFF7042C5),
+            secondary = androidx.compose.ui.graphics.Color(0xFF8051C9),
+            tertiary = androidx.compose.ui.graphics.Color(0xFFB04D83),
+            background = androidx.compose.ui.graphics.Color(0xFFFAF7FF),
+            surface = androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+            surfaceVariant = androidx.compose.ui.graphics.Color(0xFFF0EAF8)
+        )
     }
 
     MaterialTheme(colorScheme = colors) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { Text("VersionHunterX", fontWeight = FontWeight.Bold) },
+                    title = {
+                        Column {
+                            Text("VersionHunterX", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                            Text("DISCOVER • DOWNLOAD • UPDATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    },
                     actions = {
                         IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Настройки") }
                     }
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 6.dp
+                ) {
                     listOf("Поиск", "Избранное", "Загрузки", "Приложения").forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = tab == index,
@@ -256,7 +278,25 @@ private fun VersionHunterApp() {
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                 if (tab == 0) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(26.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                            Text("ТВОЯ БИБЛИОТЕКА ПРИЛОЖЕНИЙ", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(5.dp))
+                            Text("Найди свою\nследующую версию.", style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold, lineHeight = MaterialTheme.typography.headlineSmall.lineHeight)
+                            Spacer(Modifier.height(5.dp))
+                            Text("Ищи релизы, сравнивай версии и загружай APK из открытых источников.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -615,7 +655,12 @@ private fun VersionHunterApp() {
 private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> Unit, onDownload: () -> Unit, onOpen: () -> Unit, onShare: () -> Unit) {
     val context = LocalContext.current
     var showChangelog by remember(item.pageUrl, item.version) { mutableStateOf(false) }
-    Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
