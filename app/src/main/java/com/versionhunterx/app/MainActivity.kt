@@ -204,11 +204,23 @@ private fun VersionHunterApp() {
         if (!spoken.isNullOrBlank()) query = spoken
     }
 
-    val colors = if (dark) darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFFB58AFF),
-        background = if (themeMode == "amoled") androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFF090811),
-        surface = if (themeMode == "amoled") androidx.compose.ui.graphics.Color(0xFF080808) else androidx.compose.ui.graphics.Color(0xFF151321)
-    ) else lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF7042C5))
+    val colors = when {
+        themeMode == "material" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        themeMode == "amoled" -> darkColorScheme(
+            primary = androidx.compose.ui.graphics.Color(0xFFD0BCFF),
+            secondary = androidx.compose.ui.graphics.Color(0xFFCCC2DC),
+            tertiary = androidx.compose.ui.graphics.Color(0xFFEFB8C8),
+            background = androidx.compose.ui.graphics.Color.Black,
+            surface = androidx.compose.ui.graphics.Color(0xFF050505)
+        )
+        dark -> darkColorScheme(
+            primary = androidx.compose.ui.graphics.Color(0xFFB58AFF),
+            background = androidx.compose.ui.graphics.Color(0xFF090811),
+            surface = androidx.compose.ui.graphics.Color(0xFF151321)
+        )
+        else -> lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF7042C5))
+    }
 
     MaterialTheme(colorScheme = colors) {
         Scaffold(
@@ -522,7 +534,7 @@ private fun VersionHunterApp() {
                                 })
                             }
                             DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
-                                listOf("system" to "Системная", "light" to "Светлая", "dark" to "Тёмная", "amoled" to "AMOLED").forEach { (value, label) ->
+                                listOf("system" to "Системная", "material" to "Material You", "light" to "Светлая", "dark" to "Тёмная", "amoled" to "AMOLED").forEach { (value, label) ->
                                     DropdownMenuItem(text = { Text(label) }, onClick = {
                                         themeMode = value
                                         prefs.edit().putString("theme_mode", value).putBoolean("dark", value != "light").apply()
