@@ -398,7 +398,7 @@ private fun VersionHunterApp() {
                         Box {
                             OutlinedButton(onClick = { expanded = true }) { Text(source) }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                listOf("Все источники", "GitHub", "Мои репозитории", "Codeberg", "GitLab", "F-Droid").forEach {
+                                listOf("Все источники", "GitHub", "Мои репозитории", "Codeberg", "GitLab").forEach {
                                     DropdownMenuItem(text = { Text(it) }, onClick = { source = it; expanded = false })
                                 }
                             }
@@ -1086,28 +1086,6 @@ private suspend fun searchSources(query: String, selected: String, token: String
         }.onFailure { errors += "GitLab: ${it.message ?: "ошибка запроса"}" }
     }
 
-    // F-Droid: показываем только карточки, для которых индекс вернул прямой APK-файл.
-    if (!exact && (selected == "Все источники" || selected == "F-Droid")) {
-        runCatching {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val json = requestJson("https://search.f-droid.org/?q=$encoded&format=json", "")
-            val packages = json.optJSONArray("packages") ?: org.json.JSONArray()
-
-            for (i in 0 until packages.length()) {
-                val app = packages.getJSONObject(i)
-                val apkUrl = app.optString("apkUrl")
-                val apkName = Uri.parse(apkUrl).lastPathSegment.orEmpty()
-                if (apkUrl.isBlank() || !apkName.endsWith(".apk", true) || !apkAssetMatches(apkName, apkArch)) continue
-
-                output += AppRelease(
-                    app.optString("name"), app.optString("suggestedVersionName"),
-                    app.optString("summary"), app.optString("added").take(10),
-                    "—", 0, "F-Droid", apkUrl, app.optString("url")
-                )
-            }
-        }.onFailure { errors += "F-Droid: ${it.message ?: "ошибка запроса"}" }
-    }
-
     if (output.isEmpty() && errors.isNotEmpty()) {
         throw IllegalStateException(errors.joinToString("; "))
     }
@@ -1119,8 +1097,8 @@ private fun requestJson(url: String, token: String): JSONObject {
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.3")
+        connection.setRequestProperty("Accept", "application/json, application/vnd.github+json")
         if (token.isNotBlank() && url.contains("api.github.com")) connection.setRequestProperty("Authorization", "Bearer $token")
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -1137,8 +1115,8 @@ private fun requestArray(url: String, token: String = ""): org.json.JSONArray {
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "VersionHunterX/1.0")
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.3")
+        connection.setRequestProperty("Accept", "application/json, application/vnd.github+json")
         if (token.isNotBlank() && url.contains("api.github.com")) connection.setRequestProperty("Authorization", "Bearer $token")
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
