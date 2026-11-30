@@ -121,6 +121,54 @@ private fun VersionHunterApp() {
         }.onFailure { message = "Не удалось импортировать файл: ${it.message}" }
     }
 
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching {
+            val backup = JSONObject().apply {
+                put("format", "VersionHunterX-backup-v1")
+                put("favorites", saveFavoriteItems(favoriteItems))
+                put("recent", org.json.JSONArray(recents))
+                put("dark", dark)
+                put("wifiOnly", wifiOnly)
+                put("apkArch", apkArch)
+                put("resultsLimit", resultsLimit)
+                put("hidePre", hidePre)
+                put("onlyRecent", onlyRecent)
+                put("sort", sort)
+            }
+            context.contentResolver.openOutputStream(uri)?.use { it.write(backup.toString(2).toByteArray(Charsets.UTF_8)) }
+                ?: error("Не удалось создать файл")
+            message = "Резервная копия создана. GitHub-токен в неё не включён."
+        }.onFailure { message = "Ошибка резервного копирования: ${it.message}" }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: error("Не удалось прочитать файл")
+            val backup = JSONObject(raw)
+            require(backup.optString("format") == "VersionHunterX-backup-v1") { "Неподдерживаемый формат копии" }
+            favoriteItems = loadFavoriteItems(backup.optString("favorites", "[]"))
+            favorites = favoriteItems.map { it.pageUrl }.toSet()
+            recents = backup.optJSONArray("recent")?.let { array -> (0 until array.length()).map { array.optString(it) } } ?: emptyList()
+            dark = backup.optBoolean("dark", true)
+            wifiOnly = backup.optBoolean("wifiOnly", false)
+            apkArch = backup.optString("apkArch", "Любая архитектура")
+            resultsLimit = backup.optInt("resultsLimit", 8).coerceIn(5, 30)
+            hidePre = backup.optBoolean("hidePre", true)
+            onlyRecent = backup.optString("onlyRecent", "Любая дата")
+            sort = backup.optString("sort", "Дата")
+            prefs.edit()
+                .putString("favorite_items", saveFavoriteItems(favoriteItems))
+                .putStringSet("favorites", favorites)
+                .putStringSet("recent", recents.toSet())
+                .putBoolean("dark", dark)
+                .putBoolean("wifi_only", wifiOnly)
+                .putString("apk_arch", apkArch)
+                .putInt("results_limit", resultsLimit)
+                .apply()
+            message = "Резервная копия восстановлена. Текущий GitHub-токен сохранён отдельно."
+        }.onFailure { message = "Не удалось восстановить копию: ${it.message}" }
+    }
+
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) query = spoken
@@ -444,6 +492,11 @@ private fun VersionHunterApp() {
                             }
                             Switch(checked = wifiOnly, onCheckedChange = { wifiOnly = it; prefs.edit().putBoolean("wifi_only", it).apply() })
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { backupLauncher.launch("VersionHunterX-backup.json") }) { Text("Создать копию") }
+                            OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("application/json", "text/*")) }) { Text("Восстановить") }
+                        }
+                        Text("Копия включает избранное, историю и настройки. GitHub-токен не экспортируется.", style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(
                             value = token,
                             onValueChange = { token = it; prefs.edit().putString("github_token", it).apply() },
