@@ -44,8 +44,12 @@ jobs:
 
       - name: Verify APK output
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          APK_SIZE=$(stat -c '%s' app/build/outputs/apk/debug/app-debug.apk)
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_PATH"
+          unzip -t "$APK_PATH" >/dev/null
+          BADGING=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK_PATH")
+          echo "$BADGING" | grep -F "package: name='com.versionhunterx.app' versionCode='8' versionName='1.2.5'"
+          APK_SIZE=$(stat -c '%s' "$APK_PATH")
           echo "APK_SIZE=$APK_SIZE" >> "$GITHUB_ENV"
           echo "APK size: $APK_SIZE bytes"
           test "$APK_SIZE" -gt 1000000
