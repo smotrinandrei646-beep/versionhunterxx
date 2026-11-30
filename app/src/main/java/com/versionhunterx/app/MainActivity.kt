@@ -462,7 +462,7 @@ private fun VersionHunterApp() {
                             }
                         }
                     }
-                    if (favoriteItems.isEmpty()) Text("Добавляйте релизы в избранное на вкладке «Поиск».")
+                    if (favoriteItems.isEmpty()) EmptyStateCard(Icons.Default.FavoriteBorder, "Пока пусто", "Сохраняй интересные релизы на вкладке «Поиск» — они появятся здесь.")
                 } else if (tab == 2) {
                     Text("Загрузки", style = MaterialTheme.typography.titleLarge)
                     Text("Состояние загрузок Android обновляется автоматически.")
@@ -517,7 +517,7 @@ private fun VersionHunterApp() {
                             }
                         }
                     }
-                    if (downloadRows.isEmpty()) Text("Пока нет загрузок.")
+                    if (downloadRows.isEmpty()) EmptyStateCard(Icons.Default.Download, "Загрузок пока нет", "Когда начнёшь скачивать APK, прогресс и результаты проверки появятся здесь.")
                 } else {
                     Text("Установленные приложения", style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(value = appFilter, onValueChange = { appFilter = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Фильтр приложений") })
@@ -538,8 +538,8 @@ private fun VersionHunterApp() {
                             }
                         }
                     }
-                    if (installedApps.isEmpty()) Text("Список приложений пуст или ещё загружается.")
-                    if (installedApps.isNotEmpty() && filteredApps.isEmpty()) Text("Ничего не найдено.")
+                    if (installedApps.isEmpty()) EmptyStateCard(Icons.Default.Apps, "Список пока пуст", "Установленные приложения появятся здесь после загрузки списка Android.")
+                    if (installedApps.isNotEmpty() && filteredApps.isEmpty()) EmptyStateCard(Icons.Default.SearchOff, "Ничего не найдено", "Измени запрос фильтра и попробуй ещё раз.")
                 }
             }
         }
@@ -749,6 +749,37 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
             text = { Text(item.changelog, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = { showChangelog = false }) { Text("Закрыть") } }
         )
+    }
+}
+
+
+@Composable
+private fun EmptyStateCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(58.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(28.dp))
+                }
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(description, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 
