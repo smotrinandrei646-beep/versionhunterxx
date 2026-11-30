@@ -432,7 +432,7 @@ private fun VersionHunterApp() {
                         }
                     }
                 } else if (tab == 1) {
-                    Text("Избранное", style = MaterialTheme.typography.titleLarge)
+                    SectionHeading(Icons.Default.Favorite, "Избранное", "Твои сохранённые релизы и контроль новых версий")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { exportFavoritesLauncher.launch("VersionHunterX-favorites.json") }) { Text("Экспорт") }
                         OutlinedButton(onClick = { importFavoritesLauncher.launch(arrayOf("application/json", "text/*")) }) { Text("Импорт") }
@@ -464,8 +464,8 @@ private fun VersionHunterApp() {
                     }
                     if (favoriteItems.isEmpty()) EmptyStateCard(Icons.Default.FavoriteBorder, "Пока пусто", "Сохраняй интересные релизы на вкладке «Поиск» — они появятся здесь.")
                 } else if (tab == 2) {
-                    Text("Загрузки", style = MaterialTheme.typography.titleLarge)
-                    Text("Состояние загрузок Android обновляется автоматически.")
+                    SectionHeading(Icons.Default.Download, "Загрузки", "Управляй APK и проверяй ход загрузки")
+                    Text("Статус обновляется автоматически • ${downloadRows.size} файлов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -480,9 +480,9 @@ private fun VersionHunterApp() {
                     }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(downloadRows) { row ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(row.title, fontWeight = FontWeight.SemiBold)
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     val statusText = when (row.status) {
                                         DownloadManager.STATUS_PENDING -> "Ожидание"
                                         DownloadManager.STATUS_RUNNING -> "Загрузка"
@@ -491,7 +491,7 @@ private fun VersionHunterApp() {
                                         DownloadManager.STATUS_FAILED -> "Ошибка"
                                         else -> "Неизвестно"
                                     }
-                                    Text(statusText, style = MaterialTheme.typography.bodySmall)
+                                    SuggestionChip(onClick = {}, label = { Text(statusText) })
                                     if (row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PAUSED) {
                                         val progress = if (row.total > 0) row.downloaded.toFloat() / row.total.toFloat() else 0f
                                         LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
@@ -519,16 +519,24 @@ private fun VersionHunterApp() {
                     }
                     if (downloadRows.isEmpty()) EmptyStateCard(Icons.Default.Download, "Загрузок пока нет", "Когда начнёшь скачивать APK, прогресс и результаты проверки появятся здесь.")
                 } else {
-                    Text("Установленные приложения", style = MaterialTheme.typography.titleLarge)
+                    SectionHeading(Icons.Default.Apps, "Приложения", "Установленные приложения на этом устройстве")
                     OutlinedTextField(value = appFilter, onValueChange = { appFilter = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Фильтр приложений") })
                     Text("Открытие, сведения и системное удаление. Удаление подтверждается Android.", style = MaterialTheme.typography.bodySmall)
                     val filteredApps = installedApps.filter { it.label.contains(appFilter, true) || it.packageName.contains(appFilter, true) }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(filteredApps, key = { it.packageName }) { app ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(app.label, fontWeight = FontWeight.SemiBold)
-                                    Text("${app.packageName} • ${app.version}", style = MaterialTheme.typography.bodySmall)
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Surface(Modifier.size(44.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Android, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(app.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            Text(app.version, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                    Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (app.launchIntent != null) Button(onClick = { runCatching { context.startActivity(app.launchIntent) } }) { Text("Открыть") }
                                         OutlinedButton(onClick = { openAppDetails(context, app.packageName) }) { Text("Сведения") }
@@ -752,6 +760,22 @@ private fun ReleaseCard(item: AppRelease, favorite: Boolean, onFavorite: () -> U
     }
 }
 
+
+
+@Composable
+private fun SectionHeading(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Surface(Modifier.size(42.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        }
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 @Composable
 private fun EmptyStateCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
