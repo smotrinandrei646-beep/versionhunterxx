@@ -923,7 +923,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     for (k in 0 until (assets?.length() ?: 0)) {
                         val asset = assets!!.getJSONObject(k)
                         val assetName = asset.optString("name")
-                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch)) {
+                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch) && isHttpsUrl(asset.optString("browser_download_url"))) {
                             apkUrl = asset.optString("browser_download_url")
                             size = formatBytes(asset.optLong("size"))
                             expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
@@ -970,7 +970,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     for (k in 0 until (assets?.length() ?: 0)) {
                         val asset = assets!!.getJSONObject(k)
                         val assetName = asset.optString("name")
-                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch)) {
+                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch) && isHttpsUrl(asset.optString("browser_download_url"))) {
                             apkUrl = asset.optString("browser_download_url")
                             size = formatBytes(asset.optLong("size"))
                             expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
@@ -1019,7 +1019,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     for (k in 0 until (assets?.length() ?: 0)) {
                         val asset = assets!!.getJSONObject(k)
                         val assetName = asset.optString("name")
-                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch)) {
+                        if (assetName.endsWith(".apk", true) && apkAssetMatches(assetName, apkArch) && isHttpsUrl(asset.optString("browser_download_url"))) {
                             apkUrl = asset.optString("browser_download_url")
                             size = formatBytes(asset.optLong("size"))
                             expectedSha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
@@ -1073,7 +1073,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                         val candidateUrl = directUrl.ifBlank { regularUrl }
                         val candidatePath = Uri.parse(candidateUrl).lastPathSegment.orEmpty()
                         val apkName = if (linkName.endsWith(".apk", true)) linkName else candidatePath
-                        if (candidateUrl.isNotBlank() && apkName.endsWith(".apk", true) && apkAssetMatches(apkName, apkArch)) {
+                        if (candidateUrl.isNotBlank() && isHttpsUrl(candidateUrl) && apkName.endsWith(".apk", true) && apkAssetMatches(apkName, apkArch)) {
                             apkUrl = candidateUrl
                             break
                         }
@@ -1208,6 +1208,9 @@ private fun loadFavoriteItems(raw: String): List<AppRelease> = runCatching {
             o.optString("downloadUrl"), o.optString("pageUrl"), o.optBoolean("prerelease"), o.optString("changelog"), o.optString("sha256"))
     }
 }.getOrDefault(emptyList())
+private fun isHttpsUrl(url: String): Boolean =
+    runCatching { Uri.parse(url).scheme.equals("https", ignoreCase = true) }.getOrDefault(false)
+
 private fun matchesRepositoryName(candidate: String, query: String): Boolean {
     val normalizedQuery = query.lowercase(Locale.US).filter { it.isLetterOrDigit() }
     val normalizedCandidate = candidate.lowercase(Locale.US).filter { it.isLetterOrDigit() }
@@ -1242,7 +1245,7 @@ private fun ageInDays(date: String): Int = runCatching {
     java.time.temporal.ChronoUnit.DAYS.between(d, java.time.LocalDate.now()).toInt()
 }.getOrDefault(Int.MAX_VALUE)
 private fun startDownload(context: Context, item: AppRelease, wifiOnly: Boolean) {
-    if (item.downloadUrl.isBlank()) return
+    if (item.downloadUrl.isBlank() || !isHttpsUrl(item.downloadUrl)) return
     val safeName = item.name.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').take(80).ifBlank { "app" }
     val safeVersion = item.version.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').take(40).ifBlank { "release" }
     val request = DownloadManager.Request(Uri.parse(item.downloadUrl))
@@ -1316,5 +1319,6 @@ private fun shareUrl(context: Context, url: String, title: String) {
     runCatching { context.startActivity(Intent.createChooser(intent, "Поделиться ссылкой")) }
 }
 private fun openUrl(context: Context, url: String) {
+    if (!isHttpsUrl(url)) return
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
