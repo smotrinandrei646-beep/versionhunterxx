@@ -445,7 +445,7 @@ private fun VersionHunterApp() {
                             else "Попробуй другое название, проверь источник или сними часть фильтров."
                         )
                     }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                         items(visible) { item ->
                             ReleaseCard(
                                 item = item,
@@ -486,7 +486,7 @@ private fun VersionHunterApp() {
                         val appName = favoriteItems.firstOrNull { it.pageUrl == url }?.name ?: url
                         Text("$appName: $status", style = MaterialTheme.typography.bodySmall)
                     }
-                    LazyColumn {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                         items(favoriteItems) { item ->
                             ReleaseCard(item, true, {
                                 favorites = favorites - item.pageUrl
@@ -514,9 +514,9 @@ private fun VersionHunterApp() {
                                 downloadRows = downloadRows.filterNot { it.id in completedIds.toSet() }
                             }
                         }, enabled = downloadRows.any { it.status == DownloadManager.STATUS_SUCCESSFUL || it.status == DownloadManager.STATUS_FAILED }) { Text("Очистить завершённые") }
-                        Button(onClick = { openUrl(context, "content://downloads/my_downloads") }) { Text("Все загрузки") }
+                        Button(onClick = { runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } }) { Text("Все загрузки") }
                     }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(downloadRows) { row ->
                             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -561,7 +561,7 @@ private fun VersionHunterApp() {
                     OutlinedTextField(value = appFilter, onValueChange = { appFilter = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Фильтр приложений") })
                     Text("Открытие, сведения и системное удаление. Удаление подтверждается Android.", style = MaterialTheme.typography.bodySmall)
                     val filteredApps = installedApps.filter { it.label.contains(appFilter, true) || it.packageName.contains(appFilter, true) }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(filteredApps, key = { it.packageName }) { app ->
                             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -873,7 +873,8 @@ private fun EmptyStateCard(icon: androidx.compose.ui.graphics.vector.ImageVector
 
 private suspend fun searchSources(query: String, selected: String, token: String, apkArch: String, resultsLimit: Int): List<AppRelease> = withContext(Dispatchers.IO) {
     val output = mutableListOf<AppRelease>()
-    val exact = Regex("^[^/\\s]+/[^/\\s]+$").matches(query)
+    val errors = mutableListOf<String>()
+    val exact = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").matches(query)
     if (selected == "Мои репозитории" && token.isNotBlank()) {
         runCatching {
             val repos = requestArray("https://api.github.com/user/repos?per_page=100&sort=updated", token)
@@ -888,7 +889,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     output += AppRelease(fullName, rel.optString("tag_name", "release"), repo.optString("description"), rel.optString("published_at").take(10), size, repo.optInt("stargazers_count"), "GitHub • Мои", apkUrl, rel.optString("html_url", repo.optString("html_url")), rel.optBoolean("prerelease"), rel.optString("body").take(12000), expectedSha256)
                 }
             }
-        }
+        }.onFailure { errors += "GitHub (мои репозитории): ${it.message ?: "ошибка запроса"}" }
     }
     if (selected == "Все источники" || selected == "GitHub") {
         runCatching {
@@ -927,7 +928,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     )
                 }
             }
-        }
+        }.onFailure { errors += "GitHub: ${it.message ?: "ошибка запроса"}" }
     }
     if (!exact && (selected == "Все источники" || selected == "Codeberg")) {
         runCatching {
@@ -940,7 +941,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     repo.optString("updated_at").take(10), "—", repo.optInt("stars_count"), "Codeberg", "",
                     repo.optString("html_url"))
             }
-        }
+        }.onFailure { errors += "Codeberg: ${it.message ?: "ошибка запроса"}" }
     }
     if (!exact && (selected == "Все источники" || selected == "GitLab")) {
         runCatching {
@@ -952,7 +953,7 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     repo.optString("last_activity_at").take(10), "—", repo.optInt("star_count"), "GitLab", "",
                     repo.optString("web_url"))
             }
-        }
+        }.onFailure { errors += "GitLab: ${it.message ?: "ошибка запроса"}" }
     }
     if (!exact && (selected == "Все источники" || selected == "F-Droid")) {
         runCatching {
@@ -965,7 +966,10 @@ private suspend fun searchSources(query: String, selected: String, token: String
                     app.optString("summary"), app.optString("added").take(10), "—", 0, "F-Droid",
                     app.optString("apkUrl"), app.optString("url"))
             }
-        }
+        }.onFailure { errors += "F-Droid: ${it.message ?: "ошибка запроса"}" }
+    }
+    if (output.isEmpty() && errors.isNotEmpty()) {
+        throw IllegalStateException(errors.joinToString("; "))
     }
     output.distinctBy { it.pageUrl + it.version }
 }
