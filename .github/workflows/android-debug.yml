@@ -54,10 +54,10 @@ jobs:
         if: success()
         run: |
           {
-            echo "## VersionHunterX 1.2.3"
+            echo "## VersionHunterX 1.2.4"
             echo ""
             echo "- Build: successful"
-            echo "- APK: VersionHunterX-1.2.3-debug"
+            echo "- APK: VersionHunterX-1.2.4-debug"
             echo "- Size: $APK_SIZE bytes"
             echo "- Commit: \`$GITHUB_SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
