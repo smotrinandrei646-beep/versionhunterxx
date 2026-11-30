@@ -1097,7 +1097,7 @@ private fun requestJson(url: String, token: String): JSONObject {
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.3")
+        connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.4")
         connection.setRequestProperty("Accept", "application/json, application/vnd.github+json")
         if (token.isNotBlank() && url.contains("api.github.com")) connection.setRequestProperty("Authorization", "Bearer $token")
         val code = connection.responseCode
@@ -1115,7 +1115,7 @@ private fun requestArray(url: String, token: String = ""): org.json.JSONArray {
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.3")
+        connection.setRequestProperty("User-Agent", "VersionHunterX/1.2.4")
         connection.setRequestProperty("Accept", "application/json, application/vnd.github+json")
         if (token.isNotBlank() && url.contains("api.github.com")) connection.setRequestProperty("Authorization", "Bearer $token")
         val code = connection.responseCode
