@@ -19,6 +19,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -445,8 +448,16 @@ private fun VersionHunterApp() {
                             else "Попробуй другое название, проверь источник или сними часть фильтров."
                         )
                     }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                        items(visible) { item ->
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val columnCount = if (maxWidth >= 720.dp) 2 else 1
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columnCount),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 16.dp)
+                        ) {
+                        gridItems(visible) { item ->
                             ReleaseCard(
                                 item = item,
                                 favorite = favorites.contains(item.pageUrl),
@@ -467,6 +478,7 @@ private fun VersionHunterApp() {
                                 onOpen = { openUrl(context, item.pageUrl) },
                                 onShare = { shareUrl(context, item.pageUrl, item.name) }
                             )
+                        }
                         }
                     }
                 } else if (tab == 1) {
