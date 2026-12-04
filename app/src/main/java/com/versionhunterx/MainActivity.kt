@@ -68,7 +68,7 @@ import kotlin.math.roundToInt
 
 val SORTS = listOf("Новее", "Размер", "Имя", "Звёзды")
 val POPULAR = listOf("NewPipe", "Termux", "Aurora Store", "Signal", "Mastodon", "VLC")
-const val VERSION = "7.0"
+const val VERSION = "8.0"
 
 object Dl { val map = mutableMapOf<Long, Apk>(); val auto = mutableSetOf<Long>() }
 
