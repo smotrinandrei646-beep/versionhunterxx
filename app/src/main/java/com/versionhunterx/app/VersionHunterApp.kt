@@ -135,7 +135,7 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
 
 @Composable
 private fun FavoritesPage(preferences: android.content.SharedPreferences, modifier: Modifier = Modifier, onSearch: () -> Unit) {
-    val favorites = remember { preferences.all.filterKeys { it.startsWith("favorite_data_") }.values.mapNotNull { raw ->
+    val favorites = remember(preferences.all) { preferences.all.filter { (key, _) -> key.startsWith("favorite_data_") && preferences.getBoolean("favorite_" + key.removePrefix("favorite_data_"), false) }.values.mapNotNull { raw ->
         try {
             val p = (raw as String).split("|")
             ApkRelease(p[0],p[1],p[2].toInt(),p[3],p[4],p[5],p[6],p[7].toLong(),p.getOrElse(8){""})
