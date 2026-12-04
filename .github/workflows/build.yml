@@ -6,6 +6,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+concurrency:
+  group: versionhunterx-android-build
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
