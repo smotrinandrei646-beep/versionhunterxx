@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - versionhunterxx.zip
+      - .github/workflows/import-archive.yml
 permissions:
   contents: write
 jobs:
@@ -13,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
-      - name: Replace main with archive contents
+      - name: Extract project files without replacing workflows
         shell: bash
         run: |
           set -euo pipefail
@@ -22,8 +23,11 @@ jobs:
           unzip -q versionhunterxx.zip -d "$source_dir"
           test -f "$source_dir/README.md"
           test -f "$source_dir/app/src/main/AndroidManifest.xml"
-          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
-          cp -a "$source_dir/." .
+          rsync -a --exclude='.github/' "$source_dir/" ./
           git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Replace main with uploaded project archive"
+          if git diff --cached --quiet; then
+            echo "No project source changes."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Import VersionHunterX Android project sources"
           git push origin HEAD:main
