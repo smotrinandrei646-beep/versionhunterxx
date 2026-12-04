@@ -66,7 +66,7 @@ object ApkSearchRepository {
         val repos = if (isOwnerRepo(query)) {
             JSONArray().put(JSONObject().put("full_name", query).put("description", "").put("stargazers_count", 0))
         } else {
-            requestObject("https://api.github.com/search/repositories?q=${encode("$query in:name")}&sort=updated&per_page=10")
+            requestObject("https://api.github.com/search/repositories?q=${encode("$query in:name")}&sort=updated&per_page=30")
                 .optJSONArray("items") ?: JSONArray()
         }
         val output = mutableListOf<ApkRelease>()
@@ -74,7 +74,7 @@ object ApkSearchRepository {
             val repo = repos.optJSONObject(i) ?: continue
             val name = repo.optString("full_name")
             if (name.isBlank()) continue
-            val releases = try { requestArray("https://api.github.com/repos/$name/releases?per_page=10") } catch (error: Exception) { throwIfRateLimit(error); continue }
+            val releases = try { requestArray("https://api.github.com/repos/$name/releases?per_page=30") } catch (error: Exception) { throwIfRateLimit(error); continue }
             appendGitHubAssets(output, name, repo, releases, includePrereleases)
         }
         return output
@@ -103,7 +103,7 @@ object ApkSearchRepository {
         val repos = if (isOwnerRepo(query)) {
             JSONArray().put(JSONObject().put("full_name", query).put("description", "").put("stars_count", 0))
         } else {
-            requestObject("https://codeberg.org/api/v1/repos/search?q=${encode(query)}&limit=10").optJSONArray("data") ?: JSONArray()
+            requestObject("https://codeberg.org/api/v1/repos/search?q=${encode(query)}&limit=30").optJSONArray("data") ?: JSONArray()
         }
         val output = mutableListOf<ApkRelease>()
         for (i in 0 until repos.length()) {
@@ -134,7 +134,7 @@ object ApkSearchRepository {
         val projects = if (isOwnerRepo(query)) {
             JSONArray().put(requestObject("https://gitlab.com/api/v4/projects/${encode(query)}"))
         } else {
-            requestArray("https://gitlab.com/api/v4/projects?search=${encode(query)}&simple=true&per_page=10&order_by=last_activity_at")
+            requestArray("https://gitlab.com/api/v4/projects?search=${encode(query)}&simple=true&per_page=30&order_by=last_activity_at")
         }
         val output = mutableListOf<ApkRelease>()
         for (i in 0 until projects.length()) {
@@ -142,7 +142,7 @@ object ApkSearchRepository {
             val id = project.optLong("id")
             if (id <= 0) continue
             val name = project.optString("path_with_namespace", project.optString("name"))
-            val releases = try { requestArray("https://gitlab.com/api/v4/projects/$id/releases?per_page=10") } catch (_: Exception) { continue }
+            val releases = try { requestArray("https://gitlab.com/api/v4/projects/$id/releases?per_page=30") } catch (_: Exception) { continue }
             for (j in 0 until releases.length()) {
                 val release = releases.optJSONObject(j) ?: continue
                 val tag = release.optString("tag_name")
@@ -167,14 +167,16 @@ object ApkSearchRepository {
         val index = requestObject("https://f-droid.org/repo/index-v1.json")
         val packages = index.optJSONObject("packages") ?: return emptyList()
         val output = mutableListOf<ApkRelease>()
-        val needle = query.lowercase()
+        val needle = normalizeSearchText(query)
+        val terms = needle.split(Regex("\\s+")).filter { it.length >= 2 }
         val keys = packages.keys()
         while (keys.hasNext() && output.size < 60) {
             val packageId = keys.next()
             val item = packages.optJSONObject(packageId) ?: continue
             val name = item.optString("name", packageId)
             val summary = item.optString("summary")
-            if (!packageId.contains(needle, true) && !name.contains(needle, true)) continue
+            val searchableName = normalizeSearchText("$packageId $name")
+            if (terms.isNotEmpty() && !terms.all { searchableName.contains(it) }) continue
             val versionsObject = item.optJSONObject("versions")
             val versionsArray = item.optJSONArray("versions")
             val versions = mutableListOf<JSONObject>()
@@ -201,6 +203,13 @@ object ApkSearchRepository {
         return output
     }
 
+    private fun normalizeSearchText(value: String): String =
+        value.lowercase(java.util.Locale.ROOT)
+            .replace('ё', 'е')
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+
     private fun isOwnerRepo(query: String) = query.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))
 
     private fun isApk(file: String, url: String): Boolean =
@@ -220,7 +229,7 @@ object ApkSearchRepository {
             connectTimeout = TIMEOUT
             readTimeout = TIMEOUT
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "VersionHunterX-Android/14.0")
+            setRequestProperty("User-Agent", "VersionHunterX-Android/14.4")
         }
         try {
             val code = connection.responseCode
