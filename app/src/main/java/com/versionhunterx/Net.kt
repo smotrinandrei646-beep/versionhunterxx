@@ -59,7 +59,6 @@ private fun get(url: String, token: String = ""): String {
         requestMethod = "GET"
         setRequestProperty("User-Agent", USER_AGENT)
         setRequestProperty("Accept", "application/json")
-        setRequestProperty("Accept-Encoding", "gzip")
         if (token.isNotBlank() && url.startsWith("https://api.github.com/")) {
             setRequestProperty("Authorization", "Bearer $token")
         }
