@@ -105,13 +105,15 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
     }
 
     val abiFilter = remember { mutableStateOf(preferences.getString("abi_filter", "Все") ?: "Все") }
+    var compatibleOnly by remember { mutableStateOf(false) }
     val visible = remember(results, resultFilter, days, sort, abiFilter.value) {
         val cutoff = if (days > 0) System.currentTimeMillis() - days.toLong() * 86400000L else 0L
         val filtered = results.filter { apk ->
             val architecture = apkArchitecture(apk.fileName)
             (resultFilter.isBlank() || apk.fileName.contains(resultFilter, true) || apk.repository.contains(resultFilter, true) || apk.source.contains(resultFilter, true)) &&
                 (cutoff == 0L || (apk.publishedAt.take(10).toLongDate() >= cutoff)) &&
-                (abiFilter.value == "Все" || architecture == abiFilter.value || architecture == "Универсальный")
+                (abiFilter.value == "Все" || architecture == abiFilter.value || architecture == "Универсальный") &&
+                (!compatibleOnly || isCompatibleWithDevice(apk.fileName))
         }
         when (sort) {
             "Размер ↓" -> filtered.sortedByDescending { it.sizeBytes }
@@ -182,6 +184,12 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
                 )
             }
         }
+        FilterChip(
+            selected = compatibleOnly,
+            onClick = { compatibleOnly = !compatibleOnly },
+            label = { Text("Для моего устройства") },
+            leadingIcon = { Icon(Icons.Default.PhoneAndroid, null) }
+        )
         Button(onClick = { runSearch(query) }, modifier = Modifier.fillMaxWidth(), enabled = !loading) {
             if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             else { Icon(Icons.Default.Search, null); Spacer(Modifier.width(8.dp)); Text("Найти APK") }
@@ -196,7 +204,16 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
         if (error.isNotBlank()) Text(error, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error)
         if (visible.isNotEmpty()) {
             val totalSize = visible.sumOf { it.sizeBytes }
-            Text("Найдено: ${visible.size} APK · общий размер: ${formatSize(totalSize)}", Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Найдено: ${visible.size} APK · ${formatSize(totalSize)}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = {
+                    val header = listOf("Источник", "Репозиторий", "Версия", "Дата", "Файл", "Размер_байт", "Архитектура", "Ссылка")
+                    val rows = visible.map { apk -> listOf(apk.source, apk.repository, apk.version, apk.publishedAt, apk.fileName, apk.sizeBytes.toString(), apkArchitecture(apk.fileName), apk.downloadUrl) }
+                    val csv = (listOf(header) + rows).joinToString("\\n") { row -> row.joinToString(",") { csvCell(it) } }
+                    clipboard.setText(AnnotatedString(csv))
+                    Toast.makeText(context, "CSV скопирован · ${visible.size} строк", Toast.LENGTH_SHORT).show()
+                }) { Icon(Icons.Default.TableView, null); Spacer(Modifier.width(4.dp)); Text("CSV") }
+            }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             items(visible, key = { it.downloadUrl }) { apk -> ApkCard(apk, preferences) }
@@ -397,6 +414,21 @@ private fun enqueueApk(context: Context, apk: ApkRelease, preferences: android.c
         Toast.makeText(context, e.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show()
     }
 }
+
+private fun isCompatibleWithDevice(fileName: String): Boolean {
+    val architecture = apkArchitecture(fileName)
+    if (architecture == "Универсальный" || architecture == "Не указана") return true
+    val supported = android.os.Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) }
+    return when (architecture) {
+        "ARM64" -> supported.any { it.contains("arm64") || it.contains("aarch64") }
+        "ARMv7" -> supported.any { it.contains("armeabi-v7a") || it == "armv7" }
+        "x86_64" -> supported.any { it.contains("x86_64") }
+        "x86" -> supported.any { it == "x86" || it == "i686" }
+        else -> true
+    }
+}
+
+private fun csvCell(value: String): String = "\\"" + value.replace("\\"", "\\"\\"").replace("\\r", " ").replace("\\n", " ") + "\\""
 
 private fun apkArchitecture(fileName: String): String {
     val name = fileName.lowercase(Locale.ROOT)

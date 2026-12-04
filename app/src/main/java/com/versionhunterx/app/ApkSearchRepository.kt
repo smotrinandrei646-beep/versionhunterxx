@@ -25,7 +25,7 @@ data class ApkRelease(
 )
 
 object ApkSearchRepository {
-    private const val TIMEOUT = 15000
+    private const val TIMEOUT = 20000
 
     suspend fun search(
         query: String,
@@ -132,7 +132,7 @@ object ApkSearchRepository {
 
     private fun searchGitLab(query: String, includePrereleases: Boolean): List<ApkRelease> {
         val projects = if (isOwnerRepo(query)) {
-            JSONArray().put(JSONObject().put("id", requestObject("https://gitlab.com/api/v4/projects/${encode(query)}").optInt("id")))
+            JSONArray().put(requestObject("https://gitlab.com/api/v4/projects/${encode(query)}"))
         } else {
             requestArray("https://gitlab.com/api/v4/projects?search=${encode(query)}&simple=true&per_page=10&order_by=last_activity_at")
         }
@@ -188,6 +188,7 @@ object ApkSearchRepository {
                     versionsArray.optJSONObject(i)?.let { versions.add(it) }
                 }
             }
+            versions.sortByDescending { it.optString("added") }
             for (version in versions) {
                 val file = version.optString("apkName")
                 val url = "https://f-droid.org/repo/$file"
@@ -219,7 +220,7 @@ object ApkSearchRepository {
             connectTimeout = TIMEOUT
             readTimeout = TIMEOUT
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "VersionHunterX-Android/13.70")
+            setRequestProperty("User-Agent", "VersionHunterX-Android/14.0")
         }
         try {
             val code = connection.responseCode
