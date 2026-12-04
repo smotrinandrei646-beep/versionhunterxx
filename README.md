@@ -1,4 +1,4 @@
-# VersionHunterX 9.0 — APK Radar
+# VersionHunterX 13.50 — APK Radar
 
 VersionHunterX is a native Android app built with Kotlin, Jetpack Compose and Material 3. It searches for **APK files**, not generic project pages, across public release assets and the F-Droid package repository.
 
@@ -15,8 +15,10 @@ VersionHunterX is a native Android app built with Kotlin, Jetpack Compose and Ma
 ### Organize and compare
 - Favorites and recent searches.
 - Search within results.
-- Sort by release date, project name, size or project stars.
-- Hide pre-releases and filter old releases.
+- Sort by release date, largest/smallest APK, project/file name, stars or source.
+- Hide pre-releases and filter old releases (30/90/365 days).
+- Filter results by text or show only entries with a published SHA-256 digest.
+- Select all supported sources with one tap.
 - Filter APK names by the device ABI when the asset name contains architecture information.
 - Open up to 30 releases for a repository and compare two APK entries.
 
@@ -29,11 +31,12 @@ VersionHunterX is a native Android app built with Kotlin, Jetpack Compose and Ma
 
 ### Personalization and convenience
 - System, light, dark and AMOLED themes.
+- Five selectable accent colors plus Material You dynamic colors.
 - Material You dynamic colors on supported Android versions.
 - Optional API token setting for supported services (GitHub token raises its unauthenticated API rate limit).
 - Optional Wi-Fi-only downloads and automatic installer prompt.
 - Optional background favorite-update checks.
-- Backup and restore of favorites, search history and custom repositories.
+- Backup and restore of favorites, search history, custom repositories, source selection and most preferences. API tokens are deliberately excluded from backups.
 - Home-screen quick-search widget.
 - Installed-app list with F-Droid version lookup.
 
@@ -66,6 +69,16 @@ When all signing values are available, the release build is signed. Keep the key
 ## Important safety note
 
 Only install APKs from sources you trust. Review the project, release notes, permissions and independent reputation information before installing. A matching SHA-256 hash only confirms that a file matches a known hash; it is not a malware scan.
+
+## Version 13.50 final engineering updates
+
+- Expanded sorting to six modes and added a SHA-256-availability filter.
+- Added five accent-color presets and persistent preferences.
+- Backup/restore now includes source selection and most settings (never API tokens).
+- All supported public sources are enabled by default; one-tap source selection is available.
+- Added stricter custom repository validation and HTTPS + `.apk` validation before downloads.
+- Sanitized downloaded filenames and fixed a concurrent search-error collection race.
+- Bumped app version to 13.50 / versionCode 13.
 
 ## Version 9.0 engineering updates
 
