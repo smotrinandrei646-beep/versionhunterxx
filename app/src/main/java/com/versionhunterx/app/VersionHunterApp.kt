@@ -116,7 +116,20 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
                 }
                 IconButton(onClick = {
                     favorite = !favorite
-                    preferences.edit().putBoolean(key, favorite).putString("favorite_data_${apk.downloadUrl.hashCode()}", listOf(apk.repository, apk.description, apk.stars, apk.version, apk.publishedAt, apk.fileName, apk.downloadUrl, apk.sizeBytes, apk.releaseNotes).joinToString("|")).apply()
+                    preferences.edit().putBoolean(key, favorite).putString(
+                        "favorite_data_${apk.downloadUrl.hashCode()}",
+                        org.json.JSONObject()
+                            .put("repository", apk.repository)
+                            .put("description", apk.description)
+                            .put("stars", apk.stars)
+                            .put("version", apk.version)
+                            .put("publishedAt", apk.publishedAt)
+                            .put("fileName", apk.fileName)
+                            .put("downloadUrl", apk.downloadUrl)
+                            .put("sizeBytes", apk.sizeBytes)
+                            .put("releaseNotes", apk.releaseNotes)
+                            .toString()
+                    ).apply()
                 }) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Избранное", tint = MaterialTheme.colorScheme.primary) }
             }
             Text(apk.fileName, style = MaterialTheme.typography.bodyMedium)
@@ -139,8 +152,18 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
 private fun FavoritesPage(preferences: android.content.SharedPreferences, modifier: Modifier = Modifier, onSearch: () -> Unit) {
     val favorites = remember(preferences.all) { preferences.all.filter { (key, _) -> key.startsWith("favorite_data_") && preferences.getBoolean("favorite_" + key.removePrefix("favorite_data_"), false) }.values.mapNotNull { raw ->
         try {
-            val p = (raw as String).split("|")
-            ApkRelease(p[0],p[1],p[2].toInt(),p[3],p[4],p[5],p[6],p[7].toLong(),p.getOrElse(8){""})
+            val data = org.json.JSONObject(raw as String)
+            ApkRelease(
+                data.optString("repository"),
+                data.optString("description"),
+                data.optInt("stars"),
+                data.optString("version"),
+                data.optString("publishedAt"),
+                data.optString("fileName"),
+                data.optString("downloadUrl"),
+                data.optLong("sizeBytes"),
+                data.optString("releaseNotes")
+            )
         } catch (_: Exception) { null }
     } }
     Column(modifier.fillMaxSize().padding(16.dp)) {
