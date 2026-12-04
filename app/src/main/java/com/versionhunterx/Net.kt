@@ -251,7 +251,11 @@ object Sources {
                 }
                 "GitCode" -> {
                     val suffix = if (token.isNotBlank()) "&access_token=${enc(token)}" else ""
-                    val repos = JSONArray(get("https://api.gitcode.com/api/v5/search/repositories?q=${enc(q)}&per_page=${count.coerceAtMost(20)}$suffix", token)).objs()
+                    val repos = if (DIRECT_REPO.matches(q)) {
+                        listOf(JSONObject(get("https://api.gitcode.com/api/v5/repos/$q", token)))
+                    } else {
+                        JSONArray(get("https://api.gitcode.com/api/v5/search/repositories?q=${enc(q)}&per_page=${count.coerceAtMost(20)}$suffix", token)).objs()
+                    }
                     fanout(repos) { repo ->
                         val fullName = repo.str("full_name")
                         if (fullName.isBlank()) emptyList() else gitCodeApks(repo, fullName, token, 3)
@@ -259,7 +263,11 @@ object Sources {
                 }
                 "Gitee" -> {
                     val suffix = if (token.isNotBlank()) "&access_token=${enc(token)}" else ""
-                    val repos = JSONArray(get("https://gitee.com/api/v5/search/repositories?q=${enc(q)}&per_page=$count$suffix", token)).objs()
+                    val repos = if (DIRECT_REPO.matches(q)) {
+                        listOf(JSONObject(get("https://gitee.com/api/v5/repos/$q" + (if (token.isNotBlank()) "?access_token=${enc(token)}" else ""), token)))
+                    } else {
+                        JSONArray(get("https://gitee.com/api/v5/search/repositories?q=${enc(q)}&per_page=$count$suffix", token)).objs()
+                    }
                     fanout(repos) { repo ->
                         val fullName = repo.str("full_name")
                         if (fullName.isBlank()) emptyList() else giteeApks(repo, fullName, token, 3)
