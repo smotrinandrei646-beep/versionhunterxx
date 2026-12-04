@@ -34,9 +34,9 @@ VersionHunterX is a native Android app built with Kotlin, Jetpack Compose and Ma
 - Five selectable accent colors plus Material You dynamic colors.
 - Material You dynamic colors on supported Android versions.
 - Optional API token setting for supported services (GitHub token raises its unauthenticated API rate limit).
-- Optional Wi-Fi-only downloads and automatic installer prompt.
+- Optional Wi-Fi-only downloads. The Android installer prompt after a download is disabled by default and can be enabled in settings.
 - Optional background favorite-update checks.
-- Backup and restore of favorites, search history, custom repositories, source selection and most preferences. API tokens are deliberately excluded from backups.
+- Backup and restore of favorites, search history, custom repositories, source selection and most preferences. API tokens are deliberately excluded from app backups and export files.
 - Home-screen quick-search widget.
 - Installed-app list with F-Droid version lookup.
 
@@ -77,6 +77,7 @@ Only install APKs from sources you trust. Review the project, release notes, per
 - Backup/restore now includes source selection and most settings (never API tokens).
 - All supported public sources are enabled by default; one-tap source selection is available.
 - Added stricter custom repository validation and HTTPS + `.apk` validation before downloads.
+- Disabled Android automatic data backup to avoid copying locally stored API tokens to cloud/device backups.
 - Sanitized downloaded filenames and fixed a concurrent search-error collection race.
 - Bumped app version to 13.50 / versionCode 13.
 
