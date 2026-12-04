@@ -45,7 +45,7 @@ internal fun JSONArray?.objs(): List<JSONObject> =
 
 private fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k)
 private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
-private const val USER_AGENT = "VersionHunterX/8.0 (Android)"
+private const val USER_AGENT = "VersionHunterX/13.50 (Android)"
 private const val CONNECT_TIMEOUT = 12_000
 private const val READ_TIMEOUT = 20_000
 private val DIRECT_REPO = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
