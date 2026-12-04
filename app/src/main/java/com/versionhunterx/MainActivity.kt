@@ -137,16 +137,16 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     val history = mutableStateListOf<String>().apply { addAll(store.history()) }
     val custom = mutableStateListOf<String>().apply { addAll(store.customRepos()) }
 
-    fun setTheme(v: Int) { theme = v; store.theme = v }
-    fun setDynamic(v: Boolean) { dynamic = v; store.dynamic = v }
-    fun setAbiOnly(v: Boolean) { abiOnly = v; store.abiOnly = v }
-    fun setShowPre(v: Boolean) { showPre = v; store.showPre = v }
-    fun setAutoInstall(v: Boolean) { autoInstall = v; store.autoInstall = v }
-    fun setBgCheck(v: Boolean) { bgCheck = v; store.bgCheck = v }
-    fun setWifiOnly(v: Boolean) { wifiOnly = v; store.wifiOnly = v }
-    fun setMaxAge(v: Int) { maxAge = v; store.maxAge = v }
-    fun setBgHours(v: Int) { bgHours = v; store.bgHours = v }
-    fun setDepth(v: Int) { depth = v; store.depth = v }
+    fun updateTheme(v: Int) { theme = v; store.theme = v }
+    fun updateDynamic(v: Boolean) { dynamic = v; store.dynamic = v }
+    fun updateAbiOnly(v: Boolean) { abiOnly = v; store.abiOnly = v }
+    fun updateShowPre(v: Boolean) { showPre = v; store.showPre = v }
+    fun updateAutoInstall(v: Boolean) { autoInstall = v; store.autoInstall = v }
+    fun updateBgCheck(v: Boolean) { bgCheck = v; store.bgCheck = v }
+    fun updateWifiOnly(v: Boolean) { wifiOnly = v; store.wifiOnly = v }
+    fun updateMaxAge(v: Int) { maxAge = v; store.maxAge = v }
+    fun updateBgHours(v: Int) { bgHours = v; store.bgHours = v }
+    fun updateDepth(v: Int) { depth = v; store.depth = v }
     fun nextSort() { sort = (sort + 1) % SORTS.size; store.sort = sort }
     fun saveToken(t: String) { token = t; store.token = t }
 
@@ -790,31 +790,31 @@ fun SettingsDialog(vm: MainVM, onClose: () -> Unit) {
                 Text("Тема", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Система", "Светлая", "Тёмная", "AMOLED").forEachIndexed { i, n ->
-                        FilterChip(selected = vm.theme == i, onClick = { vm.setTheme(i) }, label = { Text(n) })
+                        FilterChip(selected = vm.theme == i, onClick = { vm.updateTheme(i) }, label = { Text(n) })
                     }
                 }
-                if (Build.VERSION.SDK_INT >= 31) SwitchRow("Цвета Material You", vm.dynamic) { vm.setDynamic(it) }
-                SwitchRow("Только для моего устройства (${Build.SUPPORTED_ABIS.first()})", vm.abiOnly) { vm.setAbiOnly(it) }
-                SwitchRow("Показывать пре-релизы", vm.showPre) { vm.setShowPre(it) }
-                SwitchRow("Открывать установку после загрузки", vm.autoInstall) { vm.setAutoInstall(it) }
-                SwitchRow("Загружать только по Wi-Fi", vm.wifiOnly) { vm.setWifiOnly(it) }
+                if (Build.VERSION.SDK_INT >= 31) SwitchRow("Цвета Material You", vm.dynamic) { vm.updateDynamic(it) }
+                SwitchRow("Только для моего устройства (${Build.SUPPORTED_ABIS.first()})", vm.abiOnly) { vm.updateAbiOnly(it) }
+                SwitchRow("Показывать пре-релизы", vm.showPre) { vm.updateShowPre(it) }
+                SwitchRow("Открывать установку после загрузки", vm.autoInstall) { vm.updateAutoInstall(it) }
+                SwitchRow("Загружать только по Wi-Fi", vm.wifiOnly) { vm.updateWifiOnly(it) }
                 SwitchRow("Фоновая проверка избранного", vm.bgCheck) {
-                    vm.setBgCheck(it); scheduleChecks(ctx, it, vm.bgHours.toLong())
+                    vm.updateBgCheck(it); scheduleChecks(ctx, it, vm.bgHours.toLong())
                     if (it && Build.VERSION.SDK_INT >= 33) perm.launch("android.permission.POST_NOTIFICATIONS")
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(6, 12, 24).forEach { h ->
-                        FilterChip(selected = vm.bgHours == h, onClick = { vm.setBgHours(h); if (vm.bgCheck) scheduleChecks(ctx, true, h.toLong()) }, label = { Text("Каждые $h ч") })
+                        FilterChip(selected = vm.bgHours == h, onClick = { vm.updateBgHours(h); if (vm.bgCheck) scheduleChecks(ctx, true, h.toLong()) }, label = { Text("Каждые $h ч") })
                     }
                 }
                 Text("Показывать релизы не старше", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0 to "Любые", 30 to "30 дней", 90 to "90 дней", 365 to "Год").forEach { (d, n) ->
-                        FilterChip(selected = vm.maxAge == d, onClick = { vm.setMaxAge(d) }, label = { Text(n) })
+                        FilterChip(selected = vm.maxAge == d, onClick = { vm.updateMaxAge(d) }, label = { Text(n) })
                     }
                 }
                 Text("Проектов на источник: ${vm.depth}", style = MaterialTheme.typography.labelLarge)
-                Slider(vm.depth.toFloat(), { vm.setDepth(it.roundToInt()) }, valueRange = 3f..10f, steps = 6)
+                Slider(vm.depth.toFloat(), { vm.updateDepth(it.roundToInt()) }, valueRange = 3f..10f, steps = 6)
 
                 HorizontalDivider()
                 Text("Свои репозитории (чип «Мои»)", style = MaterialTheme.typography.labelLarge)
