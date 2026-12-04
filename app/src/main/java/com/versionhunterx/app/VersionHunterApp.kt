@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -152,13 +154,81 @@ private fun FavoritesPage(preferences: android.content.SharedPreferences, modifi
 
 @Composable
 private fun DownloadsPage(context: Context, modifier: Modifier = Modifier) {
+    val preferences = remember { context.getSharedPreferences("versionhunterx_settings", Context.MODE_PRIVATE) }
+    val clipboard = LocalClipboardManager.current
+    var revision by remember { mutableIntStateOf(0) }
+    DisposableEffect(preferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key?.startsWith("download_sha256_") == true) revision++
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val hashes = remember(revision) {
+        preferences.all.entries
+            .filter { it.key.startsWith("download_sha256_") && it.value is String }
+            .sortedByDescending { it.key.removePrefix("download_sha256_").toLongOrNull() ?: 0L }
+    }
+
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Загрузки", style = MaterialTheme.typography.headlineMedium)
-        Text("Загрузки выполняются системным DownloadManager Android. Их статус и установка доступны в системных уведомлениях и папке загрузок.", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Файлы скачиваются системным DownloadManager Android. После успешной загрузки приложение рассчитывает SHA-256.",
+            Modifier.padding(top = 8.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Button(onClick = {
             val intent = android.content.Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
-            try { context.startActivity(intent) } catch (_: Exception) { Toast.makeText(context, "Откройте приложение «Загрузки» устройства.", Toast.LENGTH_SHORT).show() }
-        }, Modifier.padding(top = 16.dp)) { Text("Открыть загрузки Android") }
+            try {
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                Toast.makeText(context, "Откройте приложение «Загрузки» устройства.", Toast.LENGTH_SHORT).show()
+            }
+        }, Modifier.padding(top = 14.dp)) {
+            Icon(Icons.Default.FolderOpen, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Открыть загрузки Android")
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("SHA-256 загруженных APK", style = MaterialTheme.typography.titleMedium)
+        if (hashes.isEmpty()) {
+            Text(
+                "Пока нет рассчитанных контрольных сумм. Они появятся здесь после завершения загрузки.",
+                Modifier.padding(top = 10.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 10.dp)
+            ) {
+                items(hashes, key = { it.key }) { entry ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Text(
+                                "Загрузка #${entry.key.removePrefix("download_sha256_")}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                entry.value as String,
+                                modifier = Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            TextButton(onClick = {
+                                clipboard.setText(AnnotatedString(entry.value as String))
+                                Toast.makeText(context, "SHA-256 скопирован", Toast.LENGTH_SHORT).show()
+                            }) {
+                                Icon(Icons.Default.ContentCopy, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Копировать SHA-256")
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
