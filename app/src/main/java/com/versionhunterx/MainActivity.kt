@@ -67,9 +67,9 @@ import java.security.MessageDigest
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-val SORTS = listOf("Новее", "Размер", "Имя", "Звёзды")
+val SORTS = listOf("Новее", "Больше", "Меньше", "Имя", "Звёзды", "Источник")
 val POPULAR = listOf("NewPipe", "Termux", "Aurora Store", "Signal", "Mastodon", "VLC")
-const val VERSION = "9.0"
+const val VERSION = "13.50"
 
 object Dl { val map = mutableMapOf<Long, Apk>(); val auto = mutableSetOf<Long>() }
 
@@ -127,6 +127,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     var bgHours by mutableIntStateOf(store.bgHours)
     var depth by mutableIntStateOf(store.depth)
     var sort by mutableIntStateOf(store.sort)
+    var verifiedOnly by mutableStateOf(store.verifiedOnly)
+    var accent by mutableIntStateOf(store.accent)
     var checking by mutableStateOf(false)
     var checkingInst by mutableStateOf(false)
     val updates = mutableStateMapOf<String, String>()
@@ -148,6 +150,8 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     fun updateBgHours(v: Int) { bgHours = v; store.bgHours = v }
     fun updateDepth(v: Int) { depth = v; store.depth = v }
     fun nextSort() { sort = (sort + 1) % SORTS.size; store.sort = sort }
+    fun updateVerifiedOnly(v: Boolean) { verifiedOnly = v; store.verifiedOnly = v }
+    fun updateAccent(v: Int) { accent = v.coerceIn(0, 4); store.accent = accent }
     fun saveToken(t: String) { token = t; store.token = t }
 
     fun toggleSource(s: String) {
@@ -242,13 +246,16 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         } else ""
         val f = l.filter {
             (showPre || !it.pre) && (!abiOnly || abiOk(it.file)) &&
+                (!verifiedOnly || it.sha.isNotBlank()) &&
                 (cutoff.isEmpty() || it.date.isEmpty() || it.date >= cutoff) &&
                 (textFilter.isBlank() || (it.repo + it.file + it.tag).contains(textFilter, true))
         }
         return when (sort) {
             1 -> f.sortedByDescending { it.size }
-            2 -> f.sortedBy { it.repo.lowercase() }
-            3 -> f.sortedByDescending { it.stars }
+            2 -> f.sortedBy { if (it.size <= 0) Long.MAX_VALUE else it.size }
+            3 -> f.sortedBy { (it.repo + it.file).lowercase() }
+            4 -> f.sortedByDescending { it.stars }
+            5 -> f.sortedBy { it.src.lowercase() }
             else -> f.sortedByDescending { it.date }
         }
     }
@@ -263,15 +270,16 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         loading = true
         expanded.clear()
         viewModelScope.launch {
-            val bad = mutableListOf<String>()
-            val out = sources.map { s ->
+            val tasks = sources.map { s ->
                 async {
-                    runCatching {
+                    s to runCatching {
                         if (s == "Мои") Sources.custom(custom.toList(), t, token) else Sources.search(s, t, token, depth)
-                    }.onFailure { bad.add(s) }.getOrDefault(emptyList())
+                    }
                 }
-            }.awaitAll().flatten()
-            results = out; failed = bad; loading = false
+            }.awaitAll()
+            results = tasks.flatMap { it.second.getOrDefault(emptyList()) }
+            failed = tasks.filter { it.second.isFailure }.map { it.first }
+            loading = false
         }
     }
 }
@@ -327,6 +335,9 @@ fun VhxTheme(vm: MainVM, content: @Composable () -> Unit) {
         else -> lightColorScheme()
     }
     if (vm.theme == 3) cs = cs.copy(background = Color.Black, surface = Color.Black, surfaceContainer = Color(0xFF121212))
+    val accents = listOf(Color(0xFF8B5CF6), Color(0xFF3B82F6), Color(0xFF16A085), Color(0xFFE879A8), Color(0xFFFFA726))
+    val chosen = accents[vm.accent.coerceIn(0, accents.lastIndex)]
+    cs = cs.copy(primary = chosen, secondary = chosen, tertiary = chosen)
     MaterialTheme(colorScheme = cs, content = content)
 }
 
@@ -407,6 +418,8 @@ fun SearchTab(vm: MainVM) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Sources.all.forEach { s -> FilterChip(selected = s in vm.sources, onClick = { vm.toggleSource(s) }, label = { Text(s) }) }
             AssistChip(onClick = { vm.nextSort() }, label = { Text("Сортировка: ${SORTS[vm.sort]}") })
+            FilterChip(selected = vm.verifiedOnly, onClick = { vm.updateVerifiedOnly(!vm.verifiedOnly) }, label = { Text("Только SHA-256") })
+            if (vm.textFilter.isNotBlank() || vm.verifiedOnly) AssistChip(onClick = { vm.textFilter = ""; vm.updateVerifiedOnly(false) }, label = { Text("Сбросить фильтры") })
             AssistChip(onClick = {
                 runCatching {
                     voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
@@ -794,6 +807,13 @@ fun SettingsDialog(vm: MainVM, onClose: () -> Unit) {
                     }
                 }
                 if (Build.VERSION.SDK_INT >= 31) SwitchRow("Цвета Material You", vm.dynamic) { vm.updateDynamic(it) }
+                Text("Акцентный цвет", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(Color(0xFF8B5CF6), Color(0xFF3B82F6), Color(0xFF16A085), Color(0xFFE879A8), Color(0xFFFFA726)).forEachIndexed { i, color ->
+                        FilterChip(selected = vm.accent == i, onClick = { vm.updateAccent(i) }, label = { Text(listOf("Фиолетовый", "Синий", "Бирюзовый", "Розовый", "Оранжевый")[i]) })
+                    }
+                }
+                SwitchRow("Показывать только APK с опубликованным SHA-256", vm.verifiedOnly) { vm.updateVerifiedOnly(it) }
                 SwitchRow("Только для моего устройства (${Build.SUPPORTED_ABIS.first()})", vm.abiOnly) { vm.updateAbiOnly(it) }
                 SwitchRow("Показывать пре-релизы", vm.showPre) { vm.updateShowPre(it) }
                 SwitchRow("Открывать установку после загрузки", vm.autoInstall) { vm.updateAutoInstall(it) }
@@ -849,7 +869,7 @@ fun SettingsDialog(vm: MainVM, onClose: () -> Unit) {
                 HorizontalDivider()
                 Text("API-токен необязателен для части источников. Для GitHub он повышает лимит запросов; для GitCode и Gitee может потребоваться доступ. Токен хранится только на устройстве.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(t, { t = it }, singleLine = true, label = { Text("API-токен") }, visualTransformation = PasswordVisualTransformation())
-                Text("VersionHunterX $VERSION · скачивайте только проверенные APK", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("VersionHunterX $VERSION · SHA-256 доступен не у каждого релиза. Даже совпавший хеш не гарантирует безопасность APK.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { TextButton({ vm.saveToken(t.trim()); onClose() }) { Text("Готово") } },
