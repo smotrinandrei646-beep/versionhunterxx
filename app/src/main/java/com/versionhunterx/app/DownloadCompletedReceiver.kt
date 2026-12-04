@@ -21,7 +21,7 @@ class DownloadCompletedReceiver : BroadcastReceiver() {
             val uri = manager.getUriForDownloadedFile(id) ?: return
             val digest = MessageDigest.getInstance("SHA-256")
             context.contentResolver.openInputStream(uri)?.use { input ->
-                val buffer = ByteArray(16 * 1024)
+                val buffer = ByteArray(32 * 1024)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
@@ -31,7 +31,10 @@ class DownloadCompletedReceiver : BroadcastReceiver() {
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
             context.getSharedPreferences("versionhunterx_settings", Context.MODE_PRIVATE)
                 .edit().putString("download_sha256_$id", hash).apply()
-            Toast.makeText(context, "SHA-256 рассчитан: $hash", Toast.LENGTH_LONG).show()
+            if (context.getSharedPreferences("versionhunterx_settings", Context.MODE_PRIVATE)
+                    .getBoolean("notify_downloads", true)) {
+                Toast.makeText(context, "Загрузка завершена · SHA-256 рассчитан", Toast.LENGTH_LONG).show()
+            }
         }
     }
 }

@@ -2,11 +2,14 @@ package com.versionhunterx.app
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -14,14 +17,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private val sourceNames = listOf("GitHub", "Codeberg", "GitLab", "F-Droid")
+private const val PREFS_NAME = "versionhunterx_settings"
 
 @Composable
 fun VersionHunterApp(preferences: android.content.SharedPreferences) {
@@ -35,14 +41,12 @@ fun VersionHunterApp(preferences: android.content.SharedPreferences) {
                     NavigationBarItem(
                         selected = page == label,
                         onClick = { page = label },
-                        icon = {
-                            Icon(when (label) {
-                                "Поиск" -> Icons.Default.Search
-                                "Избранное" -> Icons.Default.Favorite
-                                "Загрузки" -> Icons.Default.Download
-                                else -> Icons.Default.Settings
-                            }, contentDescription = label)
-                        },
+                        icon = { Icon(when (label) {
+                            "Поиск" -> Icons.Default.Search
+                            "Избранное" -> Icons.Default.Favorite
+                            "Загрузки" -> Icons.Default.Download
+                            else -> Icons.Default.Settings
+                        }, contentDescription = label) },
                         label = { Text(label) }
                     )
                 }
@@ -62,42 +66,121 @@ fun VersionHunterApp(preferences: android.content.SharedPreferences) {
 private fun SearchPage(preferences: android.content.SharedPreferences, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(preferences.getString("last_query", "").orEmpty()) }
     var results by remember { mutableStateOf(emptyList<ApkRelease>()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var selectedSources by remember { mutableStateOf(preferences.getStringSet("selected_sources", sourceNames.toSet())?.toSet() ?: sourceNames.toSet()) }
+    var days by remember { mutableIntStateOf(preferences.getInt("release_days", 0)) }
+    var sort by remember { mutableStateOf(preferences.getString("sort_mode", "Дата") ?: "Дата") }
+    var includePrereleases by remember { mutableStateOf(preferences.getBoolean("include_prereleases", false)) }
+    var resultFilter by remember { mutableStateOf("") }
+    var showSort by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(loadSearchHistory(preferences)) }
+
+    fun runSearch(value: String) {
+        if (value.isBlank()) { error = "Введите название приложения или owner/repo."; return }
+        if (selectedSources.isEmpty()) { error = "Выберите хотя бы один источник."; return }
+        query = value
+        loading = true
+        error = ""
+        preferences.edit().putString("last_query", value)
+            .putStringSet("selected_sources", selectedSources)
+            .putBoolean("include_prereleases", includePrereleases)
+            .putInt("release_days", days)
+            .putString("sort_mode", sort).apply()
+        scope.launch {
+            try {
+                results = ApkSearchRepository.search(value.trim(), selectedSources, includePrereleases)
+                val old = preferences.getString("search_history", "").orEmpty().split("\n").filter { it.isNotBlank() }
+                if (preferences.getBoolean("save_history", true)) {
+                    history = (listOf(value.trim()) + old.filterNot { it.equals(value.trim(), true) }).take(30)
+                    preferences.edit().putString("search_history", history.joinToString("\n")).apply()
+                }
+                if (results.isEmpty()) error = "APK в выбранных публичных релизах не найдены."
+            } catch (e: Exception) {
+                error = e.message ?: "Не удалось выполнить поиск."
+            } finally { loading = false }
+        }
+    }
+
+    val visible = remember(results, resultFilter, days, sort) {
+        val cutoff = if (days > 0) System.currentTimeMillis() - days.toLong() * 86400000L else 0L
+        val filtered = results.filter { apk ->
+            (resultFilter.isBlank() || apk.fileName.contains(resultFilter, true) || apk.repository.contains(resultFilter, true) || apk.source.contains(resultFilter, true)) &&
+                (cutoff == 0L || (apk.publishedAt.take(10).toLongDate() >= cutoff))
+        }
+        when (sort) {
+            "Размер ↓" -> filtered.sortedByDescending { it.sizeBytes }
+            "Размер ↑" -> filtered.sortedBy { it.sizeBytes }
+            "Название" -> filtered.sortedBy { it.fileName.lowercase(Locale.ROOT) }
+            "Источник" -> filtered.sortedBy { it.source }
+            else -> filtered.sortedByDescending { it.publishedAt }
+        }
+    }
+
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
         Text("VersionHunterX", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("Находи приложения. Скачивай APK из релизов.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(18.dp))
+        Text("Поиск только APK из опубликованных релизов", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(14.dp))
         OutlinedTextField(
-            value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Название приложения или owner/repo") },
+            value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, label = { Text("Название приложения или owner/repo") },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = { if (query.isNotBlank()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Очистить") } }
         )
         Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = {
-                if (query.isBlank()) { error = "Введите поисковый запрос."; return@Button }
-                loading = true; error = ""
-                preferences.edit().putString("last_query", query).apply()
-                scope.launch {
-                    try {
-                        results = ApkSearchRepository.search(query)
-                        if (results.isEmpty()) error = "APK в публичных релизах GitHub не найдены."
-                    } catch (e: Exception) { error = e.message ?: "Не удалось выполнить поиск." }
-                    loading = false
+        Text("Источники", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            sourceNames.forEach { source ->
+                FilterChip(
+                    selected = source in selectedSources,
+                    onClick = { selectedSources = if (source in selectedSources) selectedSources - source else selectedSources + source },
+                    label = { Text(source) }
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(selected = includePrereleases, onClick = { includePrereleases = !includePrereleases }, label = { Text("Beta / pre-release") })
+            Spacer(Modifier.width(8.dp))
+            Box {
+                OutlinedButton(onClick = { showSort = true }) { Icon(Icons.Default.Sort, null); Spacer(Modifier.width(5.dp)); Text(sort) }
+                DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
+                    listOf("Дата", "Размер ↓", "Размер ↑", "Название", "Источник").forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { sort = option; showSort = false })
+                    }
                 }
-            },
-            modifier = Modifier.fillMaxWidth(), enabled = !loading
-        ) { if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Найти APK") }
-        if (error.isNotBlank()) Text(error, Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.error)
-        if (!loading && results.isNotEmpty()) Text("Найдено APK: ${results.size}", Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Период:", style = MaterialTheme.typography.labelMedium)
+            listOf(0, 30, 90, 365).forEach { value ->
+                TextButton(onClick = { days = value }) {
+                    Text(if (value == 0) "Все" else "$value дн.", color = if (days == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        OutlinedTextField(
+            value = resultFilter, onValueChange = { resultFilter = it }, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, label = { Text("Фильтр по найденным APK") },
+            leadingIcon = { Icon(Icons.Default.FilterList, null) }
+        )
+        Button(onClick = { runSearch(query) }, modifier = Modifier.fillMaxWidth(), enabled = !loading) {
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else { Icon(Icons.Default.Search, null); Spacer(Modifier.width(8.dp)); Text("Найти APK") }
+        }
+        if (history.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                history.take(5).forEach { item ->
+                    AssistChip(onClick = { query = item; runSearch(item) }, label = { Text(item, maxLines = 1) })
+                }
+            }
+        }
+        if (error.isNotBlank()) Text(error, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error)
+        if (visible.isNotEmpty()) Text("Найдено: ${visible.size} APK", Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.titleSmall)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(results, key = { it.downloadUrl }) { apk -> ApkCard(apk, preferences) }
+            items(visible, key = { it.downloadUrl }) { apk -> ApkCard(apk, preferences) }
         }
     }
 }
@@ -107,42 +190,29 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
     val context = LocalContext.current
     val key = "favorite_${apk.downloadUrl.hashCode()}"
     var favorite by remember(apk.downloadUrl) { mutableStateOf(preferences.getBoolean(key, false)) }
+    var expanded by remember(apk.downloadUrl) { mutableStateOf(false) }
     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(apk.repository, fontWeight = FontWeight.Bold)
-                    Text("${apk.version} · ${apk.publishedAt}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${apk.source} · ${apk.version} · ${apk.publishedAt}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = {
                     favorite = !favorite
-                    preferences.edit().putBoolean(key, favorite).putString(
-                        "favorite_data_${apk.downloadUrl.hashCode()}",
-                        org.json.JSONObject()
-                            .put("repository", apk.repository)
-                            .put("description", apk.description)
-                            .put("stars", apk.stars)
-                            .put("version", apk.version)
-                            .put("publishedAt", apk.publishedAt)
-                            .put("fileName", apk.fileName)
-                            .put("downloadUrl", apk.downloadUrl)
-                            .put("sizeBytes", apk.sizeBytes)
-                            .put("releaseNotes", apk.releaseNotes)
-                            .toString()
-                    ).apply()
+                    val edit = preferences.edit().putBoolean(key, favorite)
+                    if (favorite) edit.putString("favorite_data_${apk.downloadUrl.hashCode()}", apk.toJson())
+                    else edit.remove("favorite_data_${apk.downloadUrl.hashCode()}")
+                    edit.apply()
                 }) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Избранное", tint = MaterialTheme.colorScheme.primary) }
             }
             Text(apk.fileName, style = MaterialTheme.typography.bodyMedium)
             Text("${formatSize(apk.sizeBytes)} · ★ ${apk.stars}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (apk.description.isNotBlank()) Text(apk.description, Modifier.padding(top = 6.dp), maxLines = 2, style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { enqueueApk(context, apk) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp)); Text("Скачать")
-                }
-                OutlinedButton(onClick = {
-                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://www.virustotal.com/gui/search/${apk.downloadUrl}"))
-                    context.startActivity(intent)
-                }) { Text("VirusTotal") }
+            if (expanded && apk.releaseNotes.isNotBlank()) Text(apk.releaseNotes, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Свернуть подробности" else "Подробнее о релизе") }
+            Button(onClick = { enqueueApk(context, apk, preferences) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp)); Text("Скачать APK")
             }
         }
     }
@@ -150,36 +220,50 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
 
 @Composable
 private fun FavoritesPage(preferences: android.content.SharedPreferences, modifier: Modifier = Modifier, onSearch: () -> Unit) {
-    val favorites = remember(preferences.all) { preferences.all.filter { (key, _) -> key.startsWith("favorite_data_") && preferences.getBoolean("favorite_" + key.removePrefix("favorite_data_"), false) }.values.mapNotNull { raw ->
-        try {
-            val data = org.json.JSONObject(raw as String)
-            ApkRelease(
-                data.optString("repository"),
-                data.optString("description"),
-                data.optInt("stars"),
-                data.optString("version"),
-                data.optString("publishedAt"),
-                data.optString("fileName"),
-                data.optString("downloadUrl"),
-                data.optLong("sizeBytes"),
-                data.optString("releaseNotes")
-            )
-        } catch (_: Exception) { null }
-    } }
+    var revision by remember { mutableIntStateOf(0) }
+    DisposableEffect(preferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key?.startsWith("favorite_") == true || key?.startsWith("favorite_data_") == true) revision++
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val favorites = remember(revision) {
+        preferences.all.filter { (key, value) -> key.startsWith("favorite_data_") && value is String }
+            .values.mapNotNull { runCatching { parseApkRelease(it as String) }.getOrNull() }
+    }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Избранное", style = MaterialTheme.typography.headlineMedium)
         if (favorites.isEmpty()) {
             Text("Здесь будут сохранённые APK.", Modifier.padding(top = 18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onSearch, Modifier.padding(top = 12.dp)) { Text("Перейти к поиску") }
-        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(favorites) { ApkCard(it, preferences) } }
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(favorites, key = { it.downloadUrl }) { ApkCard(it, preferences) } }
     }
 }
 
+private data class DownloadRow(val id: Long, val title: String, val status: Int, val downloaded: Long, val total: Long)
+
 @Composable
 private fun DownloadsPage(context: Context, modifier: Modifier = Modifier) {
-    val preferences = remember { context.getSharedPreferences("versionhunterx_settings", Context.MODE_PRIVATE) }
+    val preferences = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     val clipboard = LocalClipboardManager.current
     var revision by remember { mutableIntStateOf(0) }
+    var downloads by remember { mutableStateOf(emptyList<DownloadRow>()) }
+    fun refresh() {
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val cursor = manager.query(DownloadManager.Query())
+        val rows = mutableListOf<DownloadRow>()
+        cursor.use {
+            val idCol = it.getColumnIndex(DownloadManager.COLUMN_ID)
+            val titleCol = it.getColumnIndex(DownloadManager.COLUMN_TITLE)
+            val statusCol = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val soFarCol = it.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val totalCol = it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            while (it.moveToNext()) rows += DownloadRow(it.getLong(idCol), it.getString(titleCol) ?: "APK",
+                it.getInt(statusCol), it.getLong(soFarCol), it.getLong(totalCol))
+        }
+        downloads = rows
+    }
     DisposableEffect(preferences) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key?.startsWith("download_sha256_") == true) revision++
@@ -187,87 +271,113 @@ private fun DownloadsPage(context: Context, modifier: Modifier = Modifier) {
         preferences.registerOnSharedPreferenceChangeListener(listener)
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
+    LaunchedEffect(Unit) { refresh() }
     val hashes = remember(revision) {
-        preferences.all.entries
-            .filter { it.key.startsWith("download_sha256_") && it.value is String }
+        preferences.all.entries.filter { it.key.startsWith("download_sha256_") && it.value is String }
             .sortedByDescending { it.key.removePrefix("download_sha256_").toLongOrNull() ?: 0L }
     }
-
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Загрузки", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Файлы скачиваются системным DownloadManager Android. После успешной загрузки приложение рассчитывает SHA-256.",
-            Modifier.padding(top = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Button(onClick = {
-            val intent = android.content.Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
-            try {
-                context.startActivity(intent)
-            } catch (_: Exception) {
-                Toast.makeText(context, "Откройте приложение «Загрузки» устройства.", Toast.LENGTH_SHORT).show()
-            }
-        }, Modifier.padding(top = 14.dp)) {
-            Icon(Icons.Default.FolderOpen, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Открыть загрузки Android")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Загрузки", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = { refresh(); revision++ }) { Icon(Icons.Default.Refresh, "Обновить") }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("SHA-256 загруженных APK", style = MaterialTheme.typography.titleMedium)
-        if (hashes.isEmpty()) {
-            Text(
-                "Пока нет рассчитанных контрольных сумм. Они появятся здесь после завершения загрузки.",
-                Modifier.padding(top = 10.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(vertical = 10.dp)
-            ) {
-                items(hashes, key = { it.key }) { entry ->
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Text(
-                                "Загрузка #${entry.key.removePrefix("download_sha256_")}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                entry.value as String,
-                                modifier = Modifier.padding(top = 6.dp),
-                                style = MaterialTheme.typography.bodySmall
-                            )
+        if (downloads.isEmpty()) Text("Загрузок пока нет.", Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(downloads, key = { it.id }) { row ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(row.title, fontWeight = FontWeight.SemiBold)
+                        Text(downloadStatus(row.status, row.downloaded, row.total), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (row.total > 0 && row.status == DownloadManager.STATUS_RUNNING) LinearProgressIndicator(progress = { row.downloaded.toFloat() / row.total.toFloat() }, Modifier.fillMaxWidth().padding(top = 8.dp))
+                        Row {
+                            if (row.status == DownloadManager.STATUS_SUCCESSFUL) TextButton(onClick = {
+                                val uri = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).getUriForDownloadedFile(row.id)
+                                if (uri != null) runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }.onFailure { Toast.makeText(context, "Не удалось открыть APK.", Toast.LENGTH_SHORT).show() }
+                            }) { Text("Открыть") }
+                            if (row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PENDING) TextButton(onClick = {
+                                (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(row.id); refresh()
+                            }) { Text("Отменить") }
                             TextButton(onClick = {
-                                clipboard.setText(AnnotatedString(entry.value as String))
-                                Toast.makeText(context, "SHA-256 скопирован", Toast.LENGTH_SHORT).show()
-                            }) {
-                                Icon(Icons.Default.ContentCopy, null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Копировать SHA-256")
-                            }
+                                (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(row.id)
+                                refresh()
+                            }) { Text("Удалить") }
                         }
                     }
                 }
             }
         }
+        Text("SHA-256", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+        if (hashes.isEmpty()) Text("Хеш появится после успешной загрузки.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(hashes, key = { it.key }) { entry ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Загрузка #${entry.key.removePrefix("download_sha256_")}", style = MaterialTheme.typography.labelMedium)
+                        Text(entry.value as String, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            clipboard.setText(AnnotatedString(entry.value as String))
+                            Toast.makeText(context, "SHA-256 скопирован", Toast.LENGTH_SHORT).show()
+                        }) { Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Копировать") }
+                        TextButton(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.virustotal.com/gui/search/${entry.value}")))
+                        }) { Text("Найти хеш на VirusTotal") }
+                    }
+                }
+            }
+        }
+        Text("SHA-256 подтверждает идентичность файла, но не является антивирусной проверкой.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
-private fun enqueueApk(context: Context, apk: ApkRelease) {
+private fun enqueueApk(context: Context, apk: ApkRelease, preferences: android.content.SharedPreferences) {
     try {
-        val request = DownloadManager.Request(Uri.parse(apk.downloadUrl))
-            .setTitle(apk.fileName)
-            .setDescription("VersionHunterX · ${apk.repository}")
-            .setMimeType("application/vnd.android.package-archive")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, apk.fileName)
-            .setAllowedOverMetered(true).setAllowedOverRoaming(false)
-        val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-        Toast.makeText(context, "Загрузка добавлена · #${id}", Toast.LENGTH_LONG).show()
+        if (preferences.getBoolean("wifi_only", true)) {
+            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val wifiOnly = preferences.getBoolean("wifi_only", true)
+            val request = DownloadManager.Request(Uri.parse(apk.downloadUrl))
+                .setTitle(apk.fileName)
+                .setDescription("VersionHunterX · ${apk.repository}")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, safeFileName(apk.fileName))
+                .setAllowedOverMetered(!wifiOnly).setAllowedOverRoaming(false)
+            val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+            Toast.makeText(context, "Загрузка добавлена · #$id", Toast.LENGTH_LONG).show()
     } catch (e: Exception) { Toast.makeText(context, e.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show() }
 }
+
+private fun safeFileName(value: String): String = value.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "download.apk" }
+
+private fun ApkRelease.toJson(): String = org.json.JSONObject()
+    .put("repository", repository).put("description", description).put("stars", stars)
+    .put("version", version).put("publishedAt", publishedAt).put("fileName", fileName)
+    .put("downloadUrl", downloadUrl).put("sizeBytes", sizeBytes).put("releaseNotes", releaseNotes)
+    .put("source", source).put("prerelease", prerelease).toString()
+
+private fun parseApkRelease(raw: String): ApkRelease = org.json.JSONObject(raw).let { json ->
+    ApkRelease(json.optString("repository"), json.optString("description"), json.optInt("stars"),
+        json.optString("version"), json.optString("publishedAt"), json.optString("fileName"),
+        json.optString("downloadUrl"), json.optLong("sizeBytes"), json.optString("releaseNotes"),
+        json.optString("source", "GitHub"), json.optBoolean("prerelease"))
+}
+
+private fun loadSearchHistory(preferences: android.content.SharedPreferences): List<String> =
+    preferences.getString("search_history", "").orEmpty().split("\n").filter { it.isNotBlank() }.distinct()
+
+private fun downloadStatus(status: Int, done: Long, total: Long): String = when (status) {
+    DownloadManager.STATUS_PENDING -> "Ожидает загрузки"
+    DownloadManager.STATUS_RUNNING -> "Загружается · ${formatSize(done)} / ${formatSize(total)}"
+    DownloadManager.STATUS_PAUSED -> "Приостановлено"
+    DownloadManager.STATUS_SUCCESSFUL -> "Загрузка завершена"
+    DownloadManager.STATUS_FAILED -> "Ошибка загрузки"
+    else -> "Статус неизвестен"
+}
+
+private fun String.toLongDate(): Long = runCatching {
+    java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(this)?.time ?: 0L
+}.getOrDefault(0L)
 
 private fun formatSize(bytes: Long): String = when {
     bytes >= 1024L * 1024 * 1024 -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024 * 1024))

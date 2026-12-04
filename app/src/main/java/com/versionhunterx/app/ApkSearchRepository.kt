@@ -1,8 +1,12 @@
 package com.versionhunterx.app
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -16,108 +20,204 @@ data class ApkRelease(
     val fileName: String,
     val downloadUrl: String,
     val sizeBytes: Long,
-    val releaseNotes: String
+    val releaseNotes: String,
+    val source: String = "GitHub",
+    val prerelease: Boolean = false
 )
 
 object ApkSearchRepository {
-    suspend fun search(query: String): List<ApkRelease> = withContext(Dispatchers.IO) {
+    private const val TIMEOUT = 15000
+
+    suspend fun search(
+        query: String,
+        sources: Set<String>,
+        includePrereleases: Boolean = false
+    ): List<ApkRelease> = withContext(Dispatchers.IO) {
         require(query.isNotBlank()) { "Введите название приложения или owner/repo." }
-        val repositories = if (query.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
-            JSONArray().put(
-                org.json.JSONObject()
-                    .put("full_name", query)
-                    .put("description", "")
-                    .put("stargazers_count", 0)
-            )
-        } else {
-            val encoded = URLEncoder.encode("$query in:name", "UTF-8")
-            val json = request("https://api.github.com/search/repositories?q=$encoded&sort=updated&per_page=12")
-            json.optJSONArray("items") ?: JSONArray()
-        }
-
-        val found = mutableListOf<ApkRelease>()
-        for (i in 0 until repositories.length()) {
-            val repo = repositories.optJSONObject(i) ?: continue
-            val fullName = repo.optString("full_name")
-            if (fullName.isBlank()) continue
-
-            val releases = try {
-                requestArray("https://api.github.com/repos/$fullName/releases?per_page=8")
-            } catch (e: Exception) {
-                if (e.message?.contains("лимит запросов", ignoreCase = true) == true) throw e
-                continue
+        require(sources.isNotEmpty()) { "Выберите хотя бы один источник поиска." }
+        val jobs = sources.map { source ->
+            when (source) {
+                "GitHub" -> async { searchGitHub(query, includePrereleases) }
+                "Codeberg" -> async { searchCodeberg(query, includePrereleases) }
+                "GitLab" -> async { searchGitLab(query, includePrereleases) }
+                "F-Droid" -> async { searchFdroid(query) }
+                else -> async { emptyList() }
             }
+        }
+        val results = jobs.awaitAll().flatten()
+        results.distinctBy { it.downloadUrl }.sortedByDescending { it.publishedAt }
+    }
 
+    private fun searchGitHub(query: String, includePrereleases: Boolean): List<ApkRelease> {
+        val repos = if (isOwnerRepo(query)) {
+            JSONArray().put(JSONObject().put("full_name", query).put("description", "").put("stargazers_count", 0))
+        } else {
+            requestObject("https://api.github.com/search/repositories?q=${encode("$query in:name")}&sort=updated&per_page=10")
+                .optJSONArray("items") ?: JSONArray()
+        }
+        val output = mutableListOf<ApkRelease>()
+        for (i in 0 until repos.length()) {
+            val repo = repos.optJSONObject(i) ?: continue
+            val name = repo.optString("full_name")
+            if (name.isBlank()) continue
+            val releases = try { requestArray("https://api.github.com/repos/$name/releases?per_page=10") } catch (error: Exception) { throwIfRateLimit(error); continue }
+            appendGitHubAssets(output, name, repo, releases, includePrereleases)
+        }
+        return output
+    }
+
+    private fun appendGitHubAssets(output: MutableList<ApkRelease>, name: String, repo: JSONObject, releases: JSONArray, includePrereleases: Boolean) {
+        for (i in 0 until releases.length()) {
+            val release = releases.optJSONObject(i) ?: continue
+            if (release.optBoolean("draft", false)) continue
+            if (!includePrereleases && release.optBoolean("prerelease", false)) continue
+            val assets = release.optJSONArray("assets") ?: continue
+            for (j in 0 until assets.length()) {
+                val asset = assets.optJSONObject(j) ?: continue
+                val file = asset.optString("name")
+                val url = asset.optString("browser_download_url")
+                if (!isApk(file, url)) continue
+                output += ApkRelease(name, repo.optString("description"), repo.optInt("stargazers_count"),
+                    release.optString("tag_name", "Без версии"), release.optString("published_at").take(10),
+                    file, url, asset.optLong("size"), release.optString("body").take(1200), "GitHub",
+                    release.optBoolean("prerelease", false))
+            }
+        }
+    }
+
+    private fun searchCodeberg(query: String, includePrereleases: Boolean): List<ApkRelease> {
+        val repos = if (isOwnerRepo(query)) {
+            JSONArray().put(JSONObject().put("full_name", query).put("description", "").put("stars_count", 0))
+        } else {
+            requestObject("https://codeberg.org/api/v1/repos/search?q=${encode(query)}&limit=10").optJSONArray("data") ?: JSONArray()
+        }
+        val output = mutableListOf<ApkRelease>()
+        for (i in 0 until repos.length()) {
+            val repo = repos.optJSONObject(i) ?: continue
+            val name = repo.optString("full_name")
+            if (name.isBlank()) continue
+            val releases = try { requestArray("https://codeberg.org/api/v1/repos/$name/releases?limit=10") } catch (_: Exception) { continue }
             for (j in 0 until releases.length()) {
                 val release = releases.optJSONObject(j) ?: continue
-                if (release.optBoolean("draft", true)) continue
+                if (release.optBoolean("draft", false) || (!includePrereleases && release.optBoolean("prerelease", false))) continue
                 val assets = release.optJSONArray("assets") ?: continue
                 for (k in 0 until assets.length()) {
                     val asset = assets.optJSONObject(k) ?: continue
-                    val name = asset.optString("name")
-                    val url = asset.optString("browser_download_url")
-                    if (!name.endsWith(".apk", ignoreCase = true) || !url.startsWith("https://")) continue
-                    found += ApkRelease(
-                        repository = fullName,
-                        description = repo.optString("description"),
-                        stars = repo.optInt("stargazers_count"),
-                        version = release.optString("tag_name", "Без версии"),
-                        publishedAt = release.optString("published_at").take(10),
-                        fileName = name,
-                        downloadUrl = url,
-                        sizeBytes = asset.optLong("size"),
-                        releaseNotes = release.optString("body").take(500)
-                    )
+                    val file = asset.optString("name")
+                    val url = asset.optString("browser_download_url").ifBlank { asset.optString("url") }
+                    if (!isApk(file, url)) continue
+                    output += ApkRelease(name, repo.optString("description"), repo.optInt("stars_count"),
+                        release.optString("tag_name", "Без версии"), release.optString("published_at").take(10),
+                        file, url, asset.optLong("size"), release.optString("body").take(1200), "Codeberg",
+                        release.optBoolean("prerelease", false))
                 }
             }
         }
-        found.distinctBy { it.downloadUrl }.sortedByDescending { it.publishedAt }
+        return output
     }
 
-    private fun request(url: String): org.json.JSONObject {
+    private fun searchGitLab(query: String, includePrereleases: Boolean): List<ApkRelease> {
+        val projects = if (isOwnerRepo(query)) {
+            JSONArray().put(JSONObject().put("id", requestObject("https://gitlab.com/api/v4/projects/${encode(query)}").optInt("id")))
+        } else {
+            requestArray("https://gitlab.com/api/v4/projects?search=${encode(query)}&simple=true&per_page=10&order_by=last_activity_at")
+        }
+        val output = mutableListOf<ApkRelease>()
+        for (i in 0 until projects.length()) {
+            val project = projects.optJSONObject(i) ?: continue
+            val id = project.optLong("id")
+            if (id <= 0) continue
+            val name = project.optString("path_with_namespace", project.optString("name"))
+            val releases = try { requestArray("https://gitlab.com/api/v4/projects/$id/releases?per_page=10") } catch (_: Exception) { continue }
+            for (j in 0 until releases.length()) {
+                val release = releases.optJSONObject(j) ?: continue
+                val tag = release.optString("tag_name")
+                val upcoming = release.optString("upcoming_release").toBoolean()
+                if (upcoming || (!includePrereleases && tag.contains(Regex("(?i)(alpha|beta|rc|preview|nightly)")))) continue
+                val links = release.optJSONObject("assets")?.optJSONArray("links") ?: JSONArray()
+                for (k in 0 until links.length()) {
+                    val asset = links.optJSONObject(k) ?: continue
+                    val url = asset.optString("direct_asset_url").ifBlank { asset.optString("url") }
+                    val file = asset.optString("name").ifBlank { url.substringAfterLast("/") }
+                    if (!isApk(file, url)) continue
+                    output += ApkRelease(name, project.optString("description"), project.optInt("star_count"),
+                        tag.ifBlank { "Без версии" }, release.optString("released_at").take(10),
+                        file, url, asset.optLong("size"), release.optString("description").take(1200), "GitLab", false)
+                }
+            }
+        }
+        return output
+    }
+
+    private fun searchFdroid(query: String): List<ApkRelease> {
+        val index = requestObject("https://f-droid.org/repo/index-v1.json")
+        val packages = index.optJSONObject("packages") ?: return emptyList()
+        val output = mutableListOf<ApkRelease>()
+        val needle = query.lowercase()
+        val keys = packages.keys()
+        while (keys.hasNext() && output.size < 60) {
+            val packageId = keys.next()
+            val item = packages.optJSONObject(packageId) ?: continue
+            val name = item.optString("name", packageId)
+            val summary = item.optString("summary")
+            if (!packageId.contains(needle) && !name.contains(needle, true) && !summary.contains(needle, true)) continue
+            val versionsObject = item.optJSONObject("versions")
+            val versionsArray = item.optJSONArray("versions")
+            val versions = mutableListOf<JSONObject>()
+            if (versionsObject != null) {
+                val versionKeys = versionsObject.keys()
+                while (versionKeys.hasNext() && versions.size < 5) {
+                    versionsObject.optJSONObject(versionKeys.next())?.let { versions.add(it) }
+                }
+            } else if (versionsArray != null) {
+                for (i in 0 until minOf(versionsArray.length(), 5)) {
+                    versionsArray.optJSONObject(i)?.let { versions.add(it) }
+                }
+            }
+            for (version in versions) {
+                val file = version.optString("apkName")
+                val url = "https://f-droid.org/repo/$file"
+                if (!isApk(file, url)) continue
+                output += ApkRelease(packageId, summary, 0, version.optString("versionName", "F-Droid"),
+                    version.optString("added").take(10), file, url, version.optLong("size"),
+                    "Пакет F-Droid: $packageId", "F-Droid", false)
+            }
+        }
+        return output
+    }
+
+    private fun isOwnerRepo(query: String) = query.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))
+
+    private fun isApk(file: String, url: String): Boolean =
+        file.endsWith(".apk", true) && url.startsWith("https://") && !url.contains(" ")
+
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    private fun throwIfRateLimit(error: Throwable) {
+        if (error.message?.contains("ограничил частоту", true) == true) throw IllegalStateException(error.message)
+    }
+
+    private fun requestObject(url: String): JSONObject = JSONObject(requestText(url))
+    private fun requestArray(url: String): JSONArray = JSONArray(requestText(url))
+
+    private fun requestText(url: String): String {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12000
-            readTimeout = 15000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "VersionHunterX-Android")
+            connectTimeout = TIMEOUT
+            readTimeout = TIMEOUT
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "VersionHunterX-Android/13.60")
         }
         try {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream.bufferedReader().use { it.readText() }
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val message = org.json.JSONObject(body).optString("message", "HTTP $code")
-                throw IllegalStateException(
-                    if (code == 403 || code == 429) "GitHub временно ограничил частоту запросов. Попробуйте позже."
-                    else message
-                )
+                val detail = runCatching { JSONObject(body).optString("message") }.getOrDefault("")
+                val message = if (code == 403 || code == 429) "Источник временно ограничил частоту запросов. Попробуйте позже."
+                    else "Ошибка API ($code): ${detail.ifBlank { connection.responseMessage ?: "неизвестная ошибка" }}"
+                throw IllegalStateException(message)
             }
-            return org.json.JSONObject(body)
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun requestArray(url: String): JSONArray {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12000
-            readTimeout = 15000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "VersionHunterX-Android")
-        }
-        try {
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream.bufferedReader().use { it.readText() }
-            if (code !in 200..299) {
-                val message = runCatching { org.json.JSONObject(body).optString("message") }
-                    .getOrDefault("HTTP $code")
-                throw IllegalStateException(
-                    if (code == 403 || code == 429) "GitHub временно ограничил частоту запросов. Попробуйте позже."
-                    else "GitHub API: $message"
-                )
-            }
-            return JSONArray(body)
+            return body
         } finally {
             connection.disconnect()
         }
