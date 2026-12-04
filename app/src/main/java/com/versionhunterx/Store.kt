@@ -76,6 +76,6 @@ class Store(ctx: Context) {
 
     fun saveCustom(l: List<String>) { p.edit().putString("custom", JSONArray(l).toString()).apply() }
 
-    fun sources(): Set<String> = p.getStringSet("src", null) ?: setOf("GitHub", "Codeberg", "F-Droid")
+    fun sources(): Set<String> = p.getStringSet("src", null) ?: setOf("GitHub", "Codeberg", "GitLab", "GitCode", "Gitee", "F-Droid")
     fun saveSources(s: Set<String>) { p.edit().putStringSet("src", s).apply() }
 }
