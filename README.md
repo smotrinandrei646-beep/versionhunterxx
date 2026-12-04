@@ -1,12 +1,12 @@
-# VersionHunterX 8.0 — APK Radar
+# VersionHunterX 9.0 — APK Radar
 
 VersionHunterX is a native Android app built with Kotlin, Jetpack Compose and Material 3. It searches for **APK files**, not generic project pages, across public release assets and the F-Droid package repository.
 
 ## What it does
 
 ### APK discovery
-- Search GitHub, Codeberg and GitLab repositories by project/app name.
-- Open an exact repository with `owner/repo`.
+- Search GitHub, Codeberg, GitLab, GitCode and Gitee repositories by project/app name.
+- Open an exact repository with `owner/repo` on supported source platforms.
 - Search F-Droid packages.
 - Add your own repositories to the **My repositories** source.
 - Results contain APK assets only; source code archives and unrelated release files are ignored.
@@ -30,7 +30,7 @@ VersionHunterX is a native Android app built with Kotlin, Jetpack Compose and Ma
 ### Personalization and convenience
 - System, light, dark and AMOLED themes.
 - Material You dynamic colors on supported Android versions.
-- GitHub token setting to raise the unauthenticated API rate limit.
+- Optional API token setting for supported services (GitHub token raises its unauthenticated API rate limit).
 - Optional Wi-Fi-only downloads and automatic installer prompt.
 - Optional background favorite-update checks.
 - Backup and restore of favorites, search history and custom repositories.
@@ -66,6 +66,12 @@ When all signing values are available, the release build is signed. Keep the key
 ## Important safety note
 
 Only install APKs from sources you trust. Review the project, release notes, permissions and independent reputation information before installing. A matching SHA-256 hash only confirms that a file matches a known hash; it is not a malware scan.
+
+## Version 9.0 engineering updates
+
+- Added GitCode and Gitee as APK release sources, including exact `owner/repo` lookup and custom repository entries.
+- Added source-specific token handling for GitCode and Gitee APIs.
+- Expanded source selection to seven options, including the personal repository collection.
 
 ## Version 8.0 engineering updates
 
