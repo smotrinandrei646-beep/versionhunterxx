@@ -1,5 +1,12 @@
 # Changelog
 
+## 14.5
+- Added a Material 3 overview dashboard with local activity counters and quick navigation.
+- Added device information panel with Android API level and supported ABIs.
+- Increased Codeberg release lookup to 30 releases per project.
+- Android version: 14.5; versionCode: 22.
+
+
 ## 14.4
 - Expanded public repository search to up to 30 projects per source and up to 30 releases per project.
 - Improved F-Droid matching for multi-word queries, Cyrillic, punctuation and Russian ё/е variants.

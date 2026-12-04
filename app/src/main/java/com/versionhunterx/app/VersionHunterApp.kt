@@ -37,11 +37,12 @@ fun VersionHunterApp(preferences: android.content.SharedPreferences) {
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("Поиск", "Избранное", "Загрузки", "Настройки").forEach { label ->
+                listOf("Обзор", "Поиск", "Избранное", "Загрузки", "Настройки").forEach { label ->
                     NavigationBarItem(
                         selected = page == label,
                         onClick = { page = label },
                         icon = { Icon(when (label) {
+                            "Обзор" -> Icons.Default.Home
                             "Поиск" -> Icons.Default.Search
                             "Избранное" -> Icons.Default.Favorite
                             "Загрузки" -> Icons.Default.Download
@@ -54,6 +55,7 @@ fun VersionHunterApp(preferences: android.content.SharedPreferences) {
         }
     ) { padding ->
         when (page) {
+            "Обзор" -> DashboardScreen(preferences, onSearch = { page = "Поиск" }, onFavorites = { page = "Избранное" }, onDownloads = { page = "Загрузки" }, onSettings = { page = "Настройки" })
             "Поиск" -> SearchPage(preferences, Modifier.padding(padding))
             "Избранное" -> FavoritesPage(preferences, Modifier.padding(padding)) { page = "Поиск" }
             "Загрузки" -> DownloadsPage(context, Modifier.padding(padding))

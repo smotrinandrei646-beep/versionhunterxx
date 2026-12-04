@@ -110,7 +110,7 @@ object ApkSearchRepository {
             val repo = repos.optJSONObject(i) ?: continue
             val name = repo.optString("full_name")
             if (name.isBlank()) continue
-            val releases = try { requestArray("https://codeberg.org/api/v1/repos/$name/releases?limit=10") } catch (_: Exception) { continue }
+            val releases = try { requestArray("https://codeberg.org/api/v1/repos/$name/releases?limit=30") } catch (_: Exception) { continue }
             for (j in 0 until releases.length()) {
                 val release = releases.optJSONObject(j) ?: continue
                 if (release.optBoolean("draft", false) || (!includePrereleases && release.optBoolean("prerelease", false))) continue
@@ -229,7 +229,7 @@ object ApkSearchRepository {
             connectTimeout = TIMEOUT
             readTimeout = TIMEOUT
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "VersionHunterX-Android/14.4")
+            setRequestProperty("User-Agent", "VersionHunterX-Android/14.5")
         }
         try {
             val code = connection.responseCode

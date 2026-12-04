@@ -1,6 +1,12 @@
-# VersionHunterX 14.4 — APK Radar
+# VersionHunterX 14.5 — APK Radar
 
 Native Android app built with Kotlin, Jetpack Compose and Material 3.
+
+## Version 14.5 dashboard and search improvements
+- Added a dedicated overview dashboard with live local counters for favorites, search history and SHA-256 records.
+- Added device diagnostics: model, Android release, API level and supported ABIs.
+- Added one-tap navigation from the dashboard to search, favorites, downloads and settings.
+- Increased Codeberg release lookup from 10 to 30 releases per project.
 
 ## Search improvements in 14.4
 - Searches up to 30 matching repositories per source and checks up to 30 releases per repository.
