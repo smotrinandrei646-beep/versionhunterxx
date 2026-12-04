@@ -333,19 +333,20 @@ private fun DownloadsPage(context: Context, modifier: Modifier = Modifier) {
 
 private fun enqueueApk(context: Context, apk: ApkRelease, preferences: android.content.SharedPreferences) {
     try {
-        if (preferences.getBoolean("wifi_only", true)) {
-            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val wifiOnly = preferences.getBoolean("wifi_only", true)
-            val request = DownloadManager.Request(Uri.parse(apk.downloadUrl))
-                .setTitle(apk.fileName)
-                .setDescription("VersionHunterX · ${apk.repository}")
-                .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, safeFileName(apk.fileName))
-                .setAllowedOverMetered(!wifiOnly).setAllowedOverRoaming(false)
-            val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-            Toast.makeText(context, "Загрузка добавлена · #$id", Toast.LENGTH_LONG).show()
-    } catch (e: Exception) { Toast.makeText(context, e.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show() }
+        val wifiOnly = preferences.getBoolean("wifi_only", true)
+        val request = DownloadManager.Request(Uri.parse(apk.downloadUrl))
+            .setTitle(apk.fileName)
+            .setDescription("VersionHunterX · ${apk.repository}")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, safeFileName(apk.fileName))
+            .setAllowedOverMetered(!wifiOnly)
+            .setAllowedOverRoaming(false)
+        val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+        Toast.makeText(context, "Загрузка добавлена · #$id", Toast.LENGTH_LONG).show()
+    } catch (e: Exception) {
+        Toast.makeText(context, e.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun safeFileName(value: String): String = value.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "download.apk" }

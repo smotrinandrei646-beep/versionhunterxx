@@ -20,6 +20,7 @@ fun SettingsScreen(preferences: SharedPreferences) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium)
         Text("Параметры, которые действительно влияют на приложение.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+        key(revision) {
         options.forEach { (key, title, defaultValue) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f))
@@ -29,6 +30,7 @@ fun SettingsScreen(preferences: SharedPreferences) {
                 })
             }
             HorizontalDivider()
+        }
         }
         Spacer(Modifier.height(12.dp))
         Text("История поиска", style = MaterialTheme.typography.titleMedium)
