@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0
+- Added GitCode and Gitee as additional APK release sources.
+- Added exact owner/repo lookup for GitCode and Gitee.
+- Added optional API-token support for sources that require authentication.
+- Updated launcher icon with the search-plus mark.
+
 ## 8.0 — APK Radar hardening
 
 - Hardened HTTPS requests with bounded timeouts, redirect handling and clearer API error messages.
