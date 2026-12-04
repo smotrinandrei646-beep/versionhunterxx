@@ -15,7 +15,7 @@ VersionHunterX is a native Android app built with Kotlin, Jetpack Compose and Ma
 ### Organize and compare
 - Favorites and recent searches.
 - Search within results.
-- Sort by release date, file name, size or project stars.
+- Sort by release date, project name, size or project stars.
 - Hide pre-releases and filter old releases.
 - Filter APK names by the device ABI when the asset name contains architecture information.
 - Open up to 30 releases for a repository and compare two APK entries.
