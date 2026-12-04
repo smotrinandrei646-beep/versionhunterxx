@@ -354,6 +354,8 @@ private fun DownloadsPage(context: Context, modifier: Modifier = Modifier) {
             Text("Загрузки", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             IconButton(onClick = { refresh(); revision++ }) { Icon(Icons.Default.Refresh, "Обновить") }
         }
+        ApkToolsPanel()
+        Spacer(Modifier.height(8.dp))
         if (downloads.isEmpty()) Text("Загрузок пока нет.", Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(downloads, key = { it.id }) { row ->

@@ -1,4 +1,4 @@
-# VersionHunterX 14.5 — APK Radar
+# VersionHunterX 15.0 — APK Radar
 
 Native Android app built with Kotlin, Jetpack Compose and Material 3.
 
@@ -19,6 +19,14 @@ Native Android app built with Kotlin, Jetpack Compose and Material 3.
 - Shows version, release notes, APK filename and file size.
 - Downloads with Android DownloadManager; Android asks for installation confirmation.
 - In-place update requires the same signing key as the installed APK.
+
+## Version 15.0 — APK Lab and portable backups
+- Added a local APK inspector: reads package name, app label, version, target SDK, minimum SDK where available, file size and requested permissions.
+- Calculates the selected APK SHA-256 locally and displays signing-certificate SHA-256 fingerprints when available.
+- Added side-by-side APK comparison: package identity, version, signer fingerprint and permission changes.
+- Added VirusTotal hash lookup without uploading the APK file.
+- Added direct JSON backup save/restore through Android's system file picker.
+- Inspection is local and does not install or execute the selected APK.
 
 ## Main features
 - GitHub, Codeberg, GitLab and F-Droid search.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 15.0
+- Added APK Lab for local APK metadata and requested-permission inspection.
+- Added local SHA-256 and signing-certificate fingerprints.
+- Added APK comparison for package ID, version, signer fingerprint and permission differences.
+- Added JSON backup export and restore through Android's file picker.
+- Android version: 15.0; versionCode: 23.
+
+
 ## 14.5
 - Added a Material 3 overview dashboard with local activity counters and quick navigation.
 - Added device information panel with Android API level and supported ABIs.

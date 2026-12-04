@@ -87,6 +87,8 @@ fun SettingsScreen(preferences: SharedPreferences) {
         Button(onClick = { backupText = ""; showImport = true }, modifier = Modifier.fillMaxWidth()) {
             Text("Восстановить из JSON")
         }
+        Spacer(Modifier.height(8.dp))
+        BackupFileActions(preferences)
         Text("Восстановление объединяет данные с текущими. Существующее избранное не удаляется.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     }
     if (showShortcuts) {

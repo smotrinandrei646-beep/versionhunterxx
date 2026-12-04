@@ -12,8 +12,8 @@ android {
         applicationId = "com.versionhunterx.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 22
-        versionName = "14.5"
+        versionCode = 23
+        versionName = "15.0"
     }
 
     compileOptions {
