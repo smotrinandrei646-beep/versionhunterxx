@@ -20,7 +20,20 @@ object VersionHunterBackup {
         "selected_sources",
         "release_days",
         "sort_mode",
-        "abi_filter"
+        "abi_filter",
+        "modded_search_enabled",
+        "quick_mod_shortcuts",
+        "appearance_theme",
+        "appearance_accent",
+        "appearance_cards",
+        "appearance_density",
+        "appearance_navigation",
+        "appearance_font_scale",
+        "appearance_animations",
+        "appearance_logo",
+        "appearance_gradient",
+        "appearance_dividers",
+        "appearance_badges"
     )
 
     private fun isAllowed(key: String): Boolean =

@@ -51,6 +51,8 @@ fun SettingsScreen(preferences: SharedPreferences) {
             }
         }
         Spacer(Modifier.height(18.dp))
+        AppearanceCustomizationPanel(preferences)
+        Spacer(Modifier.height(18.dp))
         Text("Модифицированные версии", style = MaterialTheme.typography.titleLarge)
         Text("Отдельная быстрая панель для поиска игровых модов и изменённых версий на внешних сайтах.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -128,7 +128,7 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
-        Text("VersionHunterX", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        if (preferences.getBoolean("appearance_logo", true)) Text("✦ VersionHunterX", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) else Text("Поиск APK", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text("Поиск APK из релизов и отдельный каталог модификаций", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (preferences.getBoolean("modded_search_enabled", false)) {
             Spacer(Modifier.height(12.dp))
@@ -240,8 +240,8 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
         "F-Droid" -> "https://f-droid.org/packages/${apk.repository}/"
         else -> apk.downloadUrl
     }
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+    Card(shape = RoundedCornerShape(appearanceCardRadius(preferences)), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(appearanceCardPadding(preferences))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(apk.repository, fontWeight = FontWeight.Bold)

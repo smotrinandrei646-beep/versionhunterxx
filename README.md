@@ -1,4 +1,4 @@
-# VersionHunterX 14.1 — APK Radar
+# VersionHunterX 14.2 — APK Radar
 
 Native Android app built with Kotlin, Jetpack Compose and Material 3. VersionHunterX searches **APK files attached to public releases** and APK packages in the F-Droid repository index.
 
@@ -74,3 +74,13 @@ GitHub Actions workflow: **Build VersionHunterX APK**. A successful run publishe
 - Search opens in the browser; this app does not fetch or install modified APKs.
 - Fixed the 14.0 build error: the Search page now obtains its Compose clipboard manager before CSV export.
 - Third-party modified APKs are unverified; inspect permissions and source before considering installation.
+
+
+## Version 14.2 — Full interface customization
+- Live theme selection: dark, AMOLED black, light and Android system.
+- Six accent palettes: purple, lavender, blue, teal, pink and orange.
+- Gradient accent preference, logo visibility, navigation style, animation and divider toggles.
+- APK card shape and density controls.
+- Global text scale from 85% to 125%.
+- One-tap appearance reset.
+- Appearance preferences and mod-search preferences are included in JSON backup.
