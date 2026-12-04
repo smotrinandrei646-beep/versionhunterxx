@@ -69,7 +69,7 @@ import kotlin.math.roundToInt
 
 val SORTS = listOf("Новее", "Размер", "Имя", "Звёзды")
 val POPULAR = listOf("NewPipe", "Termux", "Aurora Store", "Signal", "Mastodon", "VLC")
-const val VERSION = "8.0"
+const val VERSION = "9.0"
 
 object Dl { val map = mutableMapOf<Long, Apk>(); val auto = mutableSetOf<Long>() }
 
@@ -819,7 +819,7 @@ fun SettingsDialog(vm: MainVM, onClose: () -> Unit) {
                 HorizontalDivider()
                 Text("Свои репозитории (чип «Мои»)", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("GitHub", "Codeberg", "GitLab").forEach { n -> FilterChip(selected = cs == n, onClick = { cs = n }, label = { Text(n) }) }
+                    listOf("GitHub", "Codeberg", "GitLab", "GitCode", "Gitee").forEach { n -> FilterChip(selected = cs == n, onClick = { cs = n }, label = { Text(n) }) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(cr, { cr = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("owner/repo") })
@@ -847,8 +847,8 @@ fun SettingsDialog(vm: MainVM, onClose: () -> Unit) {
                 }
 
                 HorizontalDivider()
-                Text("Токен GitHub (необязательно) снимает лимит 60 запросов в час. Хранится только на устройстве.", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(t, { t = it }, singleLine = true, label = { Text("ghp_…") }, visualTransformation = PasswordVisualTransformation())
+                Text("API-токен необязателен для части источников. Для GitHub он повышает лимит запросов; для GitCode и Gitee может потребоваться доступ. Токен хранится только на устройстве.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(t, { t = it }, singleLine = true, label = { Text("API-токен") }, visualTransformation = PasswordVisualTransformation())
                 Text("VersionHunterX $VERSION · скачивайте только проверенные APK", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
