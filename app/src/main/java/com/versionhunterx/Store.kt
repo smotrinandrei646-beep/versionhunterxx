@@ -23,7 +23,7 @@ class Store(ctx: Context) {
         get() = p.getBoolean("pre", true)
         set(v) { p.edit().putBoolean("pre", v).apply() }
     var autoInstall: Boolean
-        get() = p.getBoolean("auto", true)
+        get() = p.getBoolean("auto", false)
         set(v) { p.edit().putBoolean("auto", v).apply() }
     var bgCheck: Boolean
         get() = p.getBoolean("bg", false)
