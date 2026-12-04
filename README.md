@@ -1,4 +1,4 @@
-# VersionHunterX 14.0 — APK Radar
+# VersionHunterX 14.1 — APK Radar
 
 Native Android app built with Kotlin, Jetpack Compose and Material 3. VersionHunterX searches **APK files attached to public releases** and APK packages in the F-Droid repository index.
 
@@ -65,3 +65,12 @@ Native Android app built with Kotlin, Jetpack Compose and Material 3. VersionHun
 
 ## Build
 GitHub Actions workflow: **Build VersionHunterX APK**. A successful run publishes the `VersionHunterX-apk` artifact containing debug and release APKs.
+
+
+## Version 14.1 — Mod discovery and quick panel
+- Optional modified-version search panel controlled from Settings.
+- External search shortcuts for 5play, GitHub, Modrinth, CurseForge and general web search.
+- Editable quick-search buttons: add custom title/query/provider and remove entries.
+- Search opens in the browser; this app does not fetch or install modified APKs.
+- Fixed the 14.0 build error: the Search page now obtains its Compose clipboard manager before CSV export.
+- Third-party modified APKs are unverified; inspect permissions and source before considering installation.

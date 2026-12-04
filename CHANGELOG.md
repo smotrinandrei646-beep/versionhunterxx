@@ -1,34 +1,18 @@
 # Changelog
 
-## 13.50 — Final feature update
-- Added six result sorting modes: newest, largest, smallest, name, stars and source.
-- Added a filter for entries with a published SHA-256 digest.
-- Added five accent color presets alongside Material You dynamic colors.
-- Expanded full backup/restore to include selected sources and most app preferences; API tokens are excluded.
-- Enabled all public APK sources by default and added a one-tap select-all action.
-- Added strict owner/repo validation for custom repositories.
-- Added HTTPS-only and .apk filename checks before downloads, plus safe output filenames.
-- Fixed concurrent source-error collection during multi-source searches.
-- Set Android versionName to 13.50 and versionCode to 13.
+## 14.1
+- Исправлена ошибка сборки 14.0: добавлен Compose ClipboardManager в SearchPage для экспорта CSV.
+- Добавлен отдельный включаемый режим поиска модифицированных версий.
+- Быстрая панель: поиск через 5play, GitHub, Modrinth, CurseForge и общий веб-поиск.
+- Настраиваемые кнопки быстрых запросов: название, поисковая фраза и источник.
+- Поиск открывается во внешнем браузере; приложение не скачивает и не устанавливает сторонние модифицированные APK.
+- Добавлено предупреждение о рисках сторонних сборок.
+- Android versionName: 14.1; versionCode: 18.
 
-## 9.0
-- Added GitCode and Gitee as additional APK release sources.
-- Added exact owner/repo lookup for GitCode and Gitee.
-- Added optional API-token support for sources that require authentication.
-- Updated launcher icon with the search-plus mark.
-
-## 8.0 — APK Radar hardening
-
-- Hardened HTTPS requests with bounded timeouts, redirect handling and clearer API error messages.
-- Limited concurrent source lookups to reduce request bursts.
-- Tightened APK asset matching for GitHub, Codeberg and GitLab releases.
-- Fixed custom repository filtering: a query with no match now returns an empty result.
-- Increased Android versionCode to 7 and versionName to 8.0.
-- Added explicit Material icons, AndroidX Core and Lifecycle dependencies.
-- Added a GitHub Actions workflow for debug/release APK builds and tagged releases.
-- Reworked project documentation and safety notes.
-
-## 7.0
-
-- Native Android app using Kotlin, Jetpack Compose and Material 3.
-- Multi-source APK search, favorites, search history, downloads, release comparison, settings and quick-search widget.
+## 14.0
+- Добавлен фильтр «Для моего устройства» на основе ABI, которые сообщает Android. Универсальные APK и файлы без ABI в имени не отбрасываются.
+- Добавлен экспорт текущей отфильтрованной выдачи в CSV через буфер обмена.
+- Исправлен точный поиск GitLab `owner/repo`: карточка теперь получает реальные сведения проекта, а не только его ID.
+- Версии F-Droid в выдаче сортируются по дате добавления, чтобы новые варианты показывались раньше.
+- Увеличен сетевой тайм-аут API-запросов до 20 секунд и обновлён User-Agent.
+- Сохранены избранное, загрузки, SHA-256, фильтры, Material 3 и резервное копирование JSON.

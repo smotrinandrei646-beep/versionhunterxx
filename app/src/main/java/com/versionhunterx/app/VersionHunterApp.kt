@@ -65,6 +65,7 @@ fun VersionHunterApp(preferences: android.content.SharedPreferences) {
 @Composable
 private fun SearchPage(preferences: android.content.SharedPreferences, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf(preferences.getString("last_query", "").orEmpty()) }
     var results by remember { mutableStateOf(emptyList<ApkRelease>()) }
@@ -128,7 +129,11 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
         Text("VersionHunterX", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("Поиск только APK из опубликованных релизов", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Поиск APK из релизов и отдельный каталог модификаций", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (preferences.getBoolean("modded_search_enabled", false)) {
+            Spacer(Modifier.height(12.dp))
+            QuickModSearchPanel(preferences)
+        }
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(
             value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
