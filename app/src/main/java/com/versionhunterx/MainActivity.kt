@@ -158,6 +158,7 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         val n = if (s in sources) sources - s else sources + s
         if (n.isNotEmpty()) { sources = n; store.saveSources(n) }
     }
+    fun selectAllSources() { sources = Sources.all.filter { it != "Мои" }.toSet(); store.saveSources(sources) }
 
     fun isFav(a: Apk) = favorites.any { it.dl == a.dl }
 
@@ -174,7 +175,9 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     }
 
     fun addCustom(src: String, repo: String): Boolean {
-        val e = "$src|${repo.trim()}"
+        val clean = repo.trim()
+        if (src !in Sources.all || src == "F-Droid" || !Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").matches(clean)) return false
+        val e = "$src|$clean"
         if (custom.contains(e)) return false
         custom.add(e); store.saveCustom(custom.toList()); return true
     }
@@ -198,16 +201,30 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         n
     }.getOrDefault(-1)
 
-    fun exportAll(): String = JSONObject().put("v", 1)
+    fun exportAll(): String = JSONObject().put("v", 2)
         .put("fav", JSONArray(favorites.map { it.toJson() }))
         .put("hist", JSONArray(history.toList()))
-        .put("custom", JSONArray(custom.toList())).toString()
+        .put("custom", JSONArray(custom.toList()))
+        .put("sources", JSONArray(sources.toList()))
+        .put("prefs", JSONObject().put("theme", theme).put("dynamic", dynamic).put("abiOnly", abiOnly)
+            .put("showPre", showPre).put("autoInstall", autoInstall).put("wifiOnly", wifiOnly)
+            .put("maxAge", maxAge).put("depth", depth).put("sort", sort)
+            .put("verifiedOnly", verifiedOnly).put("accent", accent)).toString()
 
     fun importAll(s: String): Boolean = runCatching {
         val o = JSONObject(s)
         o.optJSONArray("fav").objs().map { Apk.fromJson(it) }.forEach { a -> if (favorites.none { f -> f.dl == a.dl }) favorites.add(a) }
         o.optJSONArray("hist")?.let { h -> for (i in 0 until h.length()) { val x = h.getString(i); if (x !in history) history.add(x) } }
         o.optJSONArray("custom")?.let { c -> for (i in 0 until c.length()) { val x = c.getString(i); if (x !in custom) custom.add(x) } }
+        o.optJSONArray("sources")?.let { arr -> sources = (0 until arr.length()).map { arr.getString(it) }.filter { it in Sources.all }.toSet().ifEmpty { sources }; store.saveSources(sources) }
+        o.optJSONObject("prefs")?.let { p ->
+            updateTheme(p.optInt("theme", theme)); updateDynamic(p.optBoolean("dynamic", dynamic))
+            updateAbiOnly(p.optBoolean("abiOnly", abiOnly)); updateShowPre(p.optBoolean("showPre", showPre))
+            updateAutoInstall(p.optBoolean("autoInstall", autoInstall)); updateWifiOnly(p.optBoolean("wifiOnly", wifiOnly))
+            updateMaxAge(p.optInt("maxAge", maxAge)); updateDepth(p.optInt("depth", depth))
+            sort = p.optInt("sort", sort).coerceIn(0, SORTS.lastIndex); store.sort = sort
+            updateVerifiedOnly(p.optBoolean("verifiedOnly", verifiedOnly)); updateAccent(p.optInt("accent", accent))
+        }
         store.saveFavorites(favorites.toList()); store.saveHistory(history.toList()); store.saveCustom(custom.toList())
         true
     }.getOrDefault(false)
@@ -417,6 +434,7 @@ fun SearchTab(vm: MainVM) {
         )
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Sources.all.forEach { s -> FilterChip(selected = s in vm.sources, onClick = { vm.toggleSource(s) }, label = { Text(s) }) }
+            AssistChip(onClick = { vm.selectAllSources() }, label = { Text("Все источники") })
             AssistChip(onClick = { vm.nextSort() }, label = { Text("Сортировка: ${SORTS[vm.sort]}") })
             FilterChip(selected = vm.verifiedOnly, onClick = { vm.updateVerifiedOnly(!vm.verifiedOnly) }, label = { Text("Только SHA-256") })
             if (vm.textFilter.isNotBlank() || vm.verifiedOnly) AssistChip(onClick = { vm.textFilter = ""; vm.updateVerifiedOnly(false) }, label = { Text("Сбросить фильтры") })
@@ -647,12 +665,17 @@ private fun share(ctx: Context, a: Apk) {
 }
 
 private fun download(ctx: Context, a: Apk, auto: Boolean, wifi: Boolean) {
+    if (!a.dl.startsWith("https://", true) || !a.file.endsWith(".apk", true)) {
+        Toast.makeText(ctx, "Отклонена небезопасная ссылка или файл не APK", Toast.LENGTH_LONG).show()
+        return
+    }
     runCatching {
+        val safeName = a.file.substringAfterLast("/").replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "download.apk" }
         val req = DownloadManager.Request(Uri.parse(a.dl))
-            .setTitle(a.file).setDescription(a.repo)
+            .setTitle(safeName).setDescription(a.repo)
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, a.file)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
         if (wifi) req.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
         val id = (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
         Dl.map[id] = a
@@ -843,7 +866,7 @@ fun SettingsDialog(vm: MainVM, onClose: () -> Unit) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(cr, { cr = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("owner/repo") })
-                    TextButton({ if (cr.contains("/") && vm.addCustom(cs, cr)) cr = "" }) { Text("Добавить") }
+                    TextButton({ if (vm.addCustom(cs, cr)) cr = "" else Toast.makeText(ctx, "Проверьте источник и формат owner/repo", Toast.LENGTH_SHORT).show() }) { Text("Добавить") }
                 }
                 vm.custom.toList().forEach { e ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
