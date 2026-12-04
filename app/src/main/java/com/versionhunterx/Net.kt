@@ -59,8 +59,11 @@ private fun get(url: String, token: String = ""): String {
         requestMethod = "GET"
         setRequestProperty("User-Agent", USER_AGENT)
         setRequestProperty("Accept", "application/json")
-        if (token.isNotBlank() && url.startsWith("https://api.github.com/")) {
-            setRequestProperty("Authorization", "Bearer $token")
+        if (token.isNotBlank()) {
+            when {
+                url.startsWith("https://api.github.com/") -> setRequestProperty("Authorization", "Bearer $token")
+                url.startsWith("https://api.gitcode.com/") -> setRequestProperty("PRIVATE-TOKEN", token)
+            }
         }
     }
 
@@ -136,6 +139,29 @@ private fun ghApks(r: JSONObject, name: String, token: String, per: Int): List<A
                 }
         }
 
+private fun gitCodeApks(r: JSONObject, name: String, token: String, per: Int): List<Apk> =
+    JSONArray(get("https://api.gitcode.com/api/v5/repos/$name/releases?per_page=$per", token))
+        .objs().filter { !it.optBoolean("draft") }.flatMap { release ->
+            release.optJSONArray("assets").objs().filter { it.isApkAsset() }.map { asset ->
+                Apk("GitCode", name, r.str("html_url").ifBlank { r.str("web_url") }, release.str("tag_name"),
+                    release.str("created_at").take(10), asset.str("name"), asset.optLong("size"),
+                    asset.str("browser_download_url"), asset.str("digest").removePrefix("sha256:"),
+                    release.optBoolean("prerelease"), release.str("body").take(1200),
+                    r.optInt("stargazers_count"), r.str("description"))
+            }
+        }
+
+private fun giteeApks(r: JSONObject, name: String, token: String, per: Int): List<Apk> =
+    JSONArray(get("https://gitee.com/api/v5/repos/$name/releases?per_page=$per" + (if (token.isNotBlank()) "&access_token=${enc(token)}" else ""), token))
+        .objs().filter { !it.optBoolean("draft") }.flatMap { release ->
+            release.optJSONArray("assets").objs().filter { it.isApkAsset() }.map { asset ->
+                Apk("Gitee", name, r.str("html_url"), release.str("tag_name"), release.str("created_at").take(10),
+                    asset.str("name"), asset.optLong("size"), asset.str("browser_download_url").ifBlank { asset.str("url") },
+                    asset.str("digest").removePrefix("sha256:"), release.optBoolean("prerelease"),
+                    release.str("body").take(1200), r.optInt("stargazers_count"), r.str("description"))
+            }
+        }
+
 private fun cbApks(r: JSONObject, name: String, per: Int): List<Apk> =
     JSONArray(get("https://codeberg.org/api/v1/repos/$name/releases?limit=$per"))
         .objs()
@@ -195,13 +221,15 @@ private fun one(src: String, repo: String, token: String, per: Int): List<Apk> {
     return when (src) {
         "GitHub" -> ghApks(JSONObject(get("https://api.github.com/repos/$repo", token)), repo, token, per)
         "Codeberg" -> cbApks(JSONObject(get("https://codeberg.org/api/v1/repos/$repo")), repo, per)
+        "GitCode" -> gitCodeApks(JSONObject(get("https://api.gitcode.com/api/v5/repos/$repo", token)), repo, token, per)
+        "Gitee" -> giteeApks(JSONObject(get("https://gitee.com/api/v5/repos/$repo" + (if (token.isNotBlank()) "?access_token=${enc(token)}" else ""), token)), repo, token, per)
         "GitLab" -> glApks(JSONObject(get("https://gitlab.com/api/v4/projects/${enc(repo)}")), per)
         else -> emptyList()
     }
 }
 
 object Sources {
-    val all = listOf("GitHub", "Codeberg", "GitLab", "F-Droid", "Мои")
+    val all = listOf("GitHub", "Codeberg", "GitLab", "GitCode", "Gitee", "F-Droid", "Мои")
 
     suspend fun search(src: String, q0: String, token: String, depth: Int): List<Apk> =
         withContext(Dispatchers.IO) {
@@ -219,6 +247,22 @@ object Sources {
                     fanout(repos) { repo ->
                         val fullName = repo.str("full_name")
                         if (fullName.isBlank()) emptyList() else ghApks(repo, fullName, token, 3)
+                    }
+                }
+                "GitCode" -> {
+                    val suffix = if (token.isNotBlank()) "&access_token=${enc(token)}" else ""
+                    val repos = JSONArray(get("https://api.gitcode.com/api/v5/search/repositories?q=${enc(q)}&per_page=${count.coerceAtMost(20)}$suffix", token)).objs()
+                    fanout(repos) { repo ->
+                        val fullName = repo.str("full_name")
+                        if (fullName.isBlank()) emptyList() else gitCodeApks(repo, fullName, token, 3)
+                    }
+                }
+                "Gitee" -> {
+                    val suffix = if (token.isNotBlank()) "&access_token=${enc(token)}" else ""
+                    val repos = JSONArray(get("https://gitee.com/api/v5/search/repositories?q=${enc(q)}&per_page=$count$suffix", token)).objs()
+                    fanout(repos) { repo ->
+                        val fullName = repo.str("full_name")
+                        if (fullName.isBlank()) emptyList() else giteeApks(repo, fullName, token, 3)
                     }
                 }
                 "Codeberg" -> {
@@ -303,6 +347,10 @@ object Sources {
                 .str("tag_name").ifBlank { null }
             "Codeberg" -> JSONObject(get("https://codeberg.org/api/v1/repos/$repo/releases/latest"))
                 .str("tag_name").ifBlank { null }
+            "GitCode" -> JSONArray(get("https://api.gitcode.com/api/v5/repos/$repo/releases?per_page=1", token))
+                .objs().firstOrNull()?.str("tag_name")?.ifBlank { null }
+            "Gitee" -> JSONArray(get("https://gitee.com/api/v5/repos/$repo/releases?per_page=1" + (if (token.isNotBlank()) "&access_token=${enc(token)}" else ""), token))
+                .objs().firstOrNull()?.str("tag_name")?.ifBlank { null }
             "GitLab" -> JSONArray(get("https://gitlab.com/api/v4/projects/${enc(repo)}/releases?per_page=1"))
                 .objs().firstOrNull()?.str("tag_name")?.ifBlank { null }
             else -> null
