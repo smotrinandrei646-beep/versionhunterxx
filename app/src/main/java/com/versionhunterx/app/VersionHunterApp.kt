@@ -209,7 +209,7 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
                 TextButton(onClick = {
                     val header = listOf("Источник", "Репозиторий", "Версия", "Дата", "Файл", "Размер_байт", "Архитектура", "Ссылка")
                     val rows = visible.map { apk -> listOf(apk.source, apk.repository, apk.version, apk.publishedAt, apk.fileName, apk.sizeBytes.toString(), apkArchitecture(apk.fileName), apk.downloadUrl) }
-                    val csv = (listOf(header) + rows).joinToString("\\n") { row -> row.joinToString(",") { csvCell(it) } }
+                    val csv = (listOf(header) + rows).joinToString("\n") { row -> row.joinToString(",") { csvCell(it) } }
                     clipboard.setText(AnnotatedString(csv))
                     Toast.makeText(context, "CSV скопирован · ${visible.size} строк", Toast.LENGTH_SHORT).show()
                 }) { Icon(Icons.Default.TableView, null); Spacer(Modifier.width(4.dp)); Text("CSV") }
@@ -428,7 +428,7 @@ private fun isCompatibleWithDevice(fileName: String): Boolean {
     }
 }
 
-private fun csvCell(value: String): String = "\\"" + value.replace("\\"", "\\"\\"").replace("\\r", " ").replace("\\n", " ") + "\\""
+private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\""
 
 private fun apkArchitecture(fileName: String): String {
     val name = fileName.lowercase(Locale.ROOT)
