@@ -7,7 +7,14 @@
         android:label="VersionHunterX"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
-        <receiver android:name=".DownloadCompletedReceiver" android:exported="false">\n            <intent-filter>\n                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />\n            </intent-filter>\n        </receiver>\n        <activity
+        <receiver
+            android:name=".DownloadCompletedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
