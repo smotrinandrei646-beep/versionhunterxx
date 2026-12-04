@@ -43,6 +43,12 @@ class Store(ctx: Context) {
     var sort: Int
         get() = p.getInt("sort", 0)
         set(v) { p.edit().putInt("sort", v).apply() }
+    var verifiedOnly: Boolean
+        get() = p.getBoolean("verifiedOnly", false)
+        set(v) { p.edit().putBoolean("verifiedOnly", v).apply() }
+    var accent: Int
+        get() = p.getInt("accent", 0)
+        set(v) { p.edit().putInt("accent", v).apply() }
 
     fun favorites(): List<Apk> = runCatching {
         JSONArray(p.getString("fav", "[]")).objs().map { Apk.fromJson(it) }
