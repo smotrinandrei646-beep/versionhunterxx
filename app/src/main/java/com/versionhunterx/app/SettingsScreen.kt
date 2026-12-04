@@ -74,7 +74,10 @@ fun SettingsScreen(preferences: SharedPreferences) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Все разделы", modifier = Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = {
-                preferences.edit().clear().apply()
+                preferences.edit().apply {
+                    SettingsCatalog.all.forEach { remove(it.id) }
+                    apply()
+                }
                 revision++
             }) { Text("Сбросить всё") }
         }
