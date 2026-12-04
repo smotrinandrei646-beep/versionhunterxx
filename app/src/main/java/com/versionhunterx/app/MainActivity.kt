@@ -26,8 +26,8 @@ class MainActivity : ComponentActivity() {
                 preferences.registerOnSharedPreferenceChangeListener(listener)
                 onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
             }
-            val theme = preferences.getString("appearance_theme", "dark") ?: "dark"
-            val accentName = preferences.getString("appearance_accent", "purple") ?: "purple"
+            val theme = remember(revision) { preferences.getString("appearance_theme", "dark") ?: "dark" }
+            val accentName = remember(revision) { preferences.getString("appearance_accent", "purple") ?: "purple" }
             val accent = when (accentName) {
                 "lavender" -> Color(0xFFB69CFF)
                 "blue" -> Color(0xFF79A9FF)
@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             val baseDensity = androidx.compose.ui.platform.LocalDensity.current
-            val scale = (preferences.getInt("appearance_font_scale", 100) / 100f).coerceIn(0.85f, 1.25f)
+            val scale = remember(revision) { (preferences.getInt("appearance_font_scale", 100) / 100f).coerceIn(0.85f, 1.25f) }
             CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * scale)) {
                 MaterialTheme(colorScheme = scheme) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
