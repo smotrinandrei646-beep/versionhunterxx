@@ -440,7 +440,7 @@ fun Welcome(vm: MainVM) {
     Box(Modifier.fillMaxSize().padding(16.dp), Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "Ищем APK в релизах GitHub, Codeberg, GitLab и в каталоге F-Droid.\nМожно ввести точный репозиторий: owner/repo.\nЧип «Мои»: ваши репозитории из настроек (запрос * покажет все).",
+                "Ищем APK в релизах GitHub, Codeberg, GitLab, GitCode и Gitee, а также в каталоге F-Droid.\nМожно ввести точный репозиторий: owner/repo.\nЧип «Мои»: ваши репозитории из настроек (запрос * покажет все).",
                 textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
