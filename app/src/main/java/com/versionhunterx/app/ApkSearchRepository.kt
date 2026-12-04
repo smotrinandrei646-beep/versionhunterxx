@@ -58,7 +58,7 @@ object ApkSearchRepository {
                         )
                     }
                 }
-            } catch (_: Exception) { }
+            } catch (e: Exception) {\n                    if (e.message?.contains("ограничил частоту") == true) throw e\n                }
         }
         found.distinctBy { it.downloadUrl }.sortedByDescending { it.publishedAt }
     }
