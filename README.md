@@ -1,39 +1,77 @@
-# VersionHunterX (APK-Радар) 7.0
+# VersionHunterX 8.0 — APK Radar
 
-Нативное Android-приложение (Kotlin + Jetpack Compose, Material 3 / Material You).
-Ищет APK в релизах открытых репозиториев и каталоге F-Droid.
+VersionHunterX is a native Android app built with Kotlin, Jetpack Compose and Material 3. It searches for **APK files**, not generic project pages, across public release assets and the F-Droid package repository.
 
-## Возможности
-- Источники: GitHub, Codeberg, GitLab, F-Droid и «Мои» (ваши репозитории)
-- Точный поиск по `owner/repo`, быстрые запросы, недавние запросы, фильтр по результатам
-- Версия, размер, дата, пре-релизы, звёзды, описание проекта, «Что нового»
-- «Все версии» проекта (до 30 релизов), сравнение двух APK рядом
-- Загрузка через системный загрузчик + вкладка «Загрузки» (прогресс, установка, удаление)
-- Проверка SHA-256 скачанного файла (GitHub), VirusTotal, копирование хэша
-- Только APK под архитектуру устройства (ABI-фильтр), сортировка, скрытие пре-релизов
-- Избранное: проверка обновлений, экспорт/импорт, фоновая проверка раз в 6 часов
-- «Приложения»: установленные программы + проверка обновлений через F-Droid
-- Бэкап и восстановление всех данных через буфер обмена
-- Виджет быстрого поиска на рабочий стол
-- Работает на Android 5.0+ (API 21–35): совместимые разрешения, значок для старых версий
-- Загрузка только по Wi-Fi, «Загрузки» системы, очистка завершённых, копирование ссылки
-- Голосовой поиск, фильтр релизов по возрасту, интервал фоновой проверки 6/12/24 ч
-- «Приложения»: запуск, сведения и удаление прямо из списка
-- Темы: система / светлая / тёмная / AMOLED, цвета Material You
+## What it does
 
-## Сборка (без Android Studio)
-1. Загрузите проект в репозиторий, ветка `main`.
-2. Вкладка Actions → build-apk → артефакт `VersionHunterX-apk`.
-3. В нём `debug` (ставится сразу) и `release` (без подписи, пока не добавлен ключ).
+### APK discovery
+- Search GitHub, Codeberg and GitLab repositories by project/app name.
+- Open an exact repository with `owner/repo`.
+- Search F-Droid packages.
+- Add your own repositories to the **My repositories** source.
+- Results contain APK assets only; source code archives and unrelated release files are ignored.
+- View release version, date, file size, project description, stars and release notes when the source provides them.
 
-## Подписанный релиз (по желанию)
-В Settings → Secrets → Actions добавьте: `KEYSTORE_BASE64` (keystore в base64),
-`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Тогда release соберётся подписанным.
-`git tag v6.0 && git push --tags` прикрепит APK к GitHub Release.
+### Organize and compare
+- Favorites and recent searches.
+- Search within results.
+- Sort by release date, file name, size or project stars.
+- Hide pre-releases and filter old releases.
+- Filter APK names by the device ABI when the asset name contains architecture information.
+- Open up to 30 releases for a repository and compare two APK entries.
 
-> Скачивайте только проверенные APK.
+### Downloads and verification
+- Download through Android DownloadManager.
+- View download progress, cancel or remove completed downloads, and open the installer.
+- Calculate SHA-256 for downloaded files and copy hashes.
+- Open a VirusTotal lookup page when a SHA-256 hash is available.
+- SHA-256 verifies file identity/integrity; it does **not** prove an APK is safe. VirusTotal results are external reputation information, not a guarantee.
 
-## Android Studio
-Нужна Android Studio Koala (2024.1.1) или новее (AGP 8.5.2, Gradle 8.7, JDK 17 идёт в комплекте).
-File → Open → папка проекта → дождаться Sync → Build → Build APK(s).
-SDK 34 студия предложит установить сама.
+### Personalization and convenience
+- System, light, dark and AMOLED themes.
+- Material You dynamic colors on supported Android versions.
+- GitHub token setting to raise the unauthenticated API rate limit.
+- Optional Wi-Fi-only downloads and automatic installer prompt.
+- Optional background favorite-update checks.
+- Backup and restore of favorites, search history and custom repositories.
+- Home-screen quick-search widget.
+- Installed-app list with F-Droid version lookup.
+
+## Build APK with GitHub Actions
+
+1. Open the repository's **Actions** tab.
+2. Select **Build VersionHunterX APK**.
+3. Download the `VersionHunterX-apk` artifact from a successful run.
+4. The artifact contains debug and release APKs. The release APK is unsigned unless signing secrets are configured.
+
+The workflow uses JDK 17 and Gradle 8.7. Android Gradle Plugin downloads the required Android SDK components on the GitHub runner.
+
+## Optional signed release
+
+Add these repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `KEYSTORE_BASE64` — Base64-encoded keystore file.
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
+
+When all signing values are available, the release build is signed. Keep the keystore and passwords private and make a secure backup.
+
+## Compatibility
+
+- Minimum Android version: Android 5.0 (API 21).
+- Compile / target SDK: 34.
+- Java / Kotlin bytecode target: 17.
+
+## Important safety note
+
+Only install APKs from sources you trust. Review the project, release notes, permissions and independent reputation information before installing. A matching SHA-256 hash only confirms that a file matches a known hash; it is not a malware scan.
+
+## Version 8.0 engineering updates
+
+- More defensive HTTPS networking and clearer HTTP/API-limit errors.
+- Bounded concurrent repository requests to reduce request bursts.
+- Strict APK asset filtering for GitHub, Codeberg and GitLab releases.
+- Corrected custom-repository search so an unmatched query returns no results instead of silently showing every saved repository.
+- Explicit AndroidX Core, Lifecycle and Material icon dependencies.
+- Version code increased for upgrade compatibility.
