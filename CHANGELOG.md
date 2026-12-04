@@ -1,5 +1,16 @@
 # Changelog
 
+## 13.50 — Final feature update
+- Added six result sorting modes: newest, largest, smallest, name, stars and source.
+- Added a filter for entries with a published SHA-256 digest.
+- Added five accent color presets alongside Material You dynamic colors.
+- Expanded full backup/restore to include selected sources and most app preferences; API tokens are excluded.
+- Enabled all public APK sources by default and added a one-tap select-all action.
+- Added strict owner/repo validation for custom repositories.
+- Added HTTPS-only and .apk filename checks before downloads, plus safe output filenames.
+- Fixed concurrent source-error collection during multi-source searches.
+- Set Android versionName to 13.50 and versionCode to 13.
+
 ## 9.0
 - Added GitCode and Gitee as additional APK release sources.
 - Added exact owner/repo lookup for GitCode and Gitee.
