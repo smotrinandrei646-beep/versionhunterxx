@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="VersionHunterX.CustomizationPage"
+             Title="Кастомизация">
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="14">
+
+            <!-- ВНЕШНИЙ ВИД -->
+            <Border StrokeShape="RoundRectangle 20" Padding="16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="🎨 Внешний вид" FontSize="18" FontAttributes="Bold"/>
+                    <Label Text="Тема"/>
+                    <Picker x:Name="ThemePicker" SelectedItem="{Binding Theme, Mode=TwoWay}"/>
+                    <Label Text="Акцентный цвет"/>
+                    <FlexLayout x:Name="AccentPanel" Wrap="Wrap" JustifyContent="Start"/>
+                    <Entry x:Name="HexEntry" Placeholder="#RRGGBB" Text="{Binding AccentColor, Mode=TwoWay}"/>
+                    <Label Text="{Binding CardRadius, StringFormat='Скругление карточек: {0}'}"/>
+                    <Slider Minimum="0" Maximum="32" Value="{Binding CardRadius, Mode=TwoWay}"/>
+                    <Label Text="{Binding FontScale, StringFormat='Размер шрифта: ×{0}'}"/>
+                    <Slider Minimum="0.8" Maximum="1.4" Value="{Binding FontScale, Mode=TwoWay}"/>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Компактный режим" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding CompactMode, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Иконки приложений" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding ShowAppIcons, Mode=TwoWay}"/></Grid>
+                    <Label Text="Стартовая страница"/>
+                    <Picker x:Name="StartPicker" SelectedItem="{Binding StartPage, Mode=TwoWay}"/>
+                    <Label Text="Язык"/>
+                    <Picker x:Name="LangPicker" SelectedItem="{Binding Language, Mode=TwoWay}"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- ИСТОЧНИКИ -->
+            <Border StrokeShape="RoundRectangle 20" Padding="16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="🌐 Источники" FontSize="18" FontAttributes="Bold"/>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="GitHub" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding UseGitHub, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Codeberg" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding UseCodeberg, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="GitCode" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding UseGitCode, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="F-Droid" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding UseFDroid, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="GitLab" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding UseGitLab, Mode=TwoWay}"/></Grid>
+                    <Entry Placeholder="GitHub токен (необязательно, больше лимитов)" IsPassword="True" Text="{Binding GitHubToken, Mode=TwoWay}"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- ПОИСК -->
+            <Border StrokeShape="RoundRectangle 20" Padding="16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="🔍 Поиск и фильтры" FontSize="18" FontAttributes="Bold"/>
+                    <Label Text="Сортировка"/>
+                    <Picker x:Name="SortPicker" SelectedItem="{Binding SortOrder, Mode=TwoWay}"/>
+                    <Label Text="Архитектура"/>
+                    <Picker x:Name="AbiPicker" SelectedItem="{Binding Architecture, Mode=TwoWay}"/>
+                    <Label Text="{Binding ResultsPerPage, StringFormat='Результатов на странице: {0}'}"/>
+                    <Slider Minimum="10" Maximum="100" Value="{Binding ResultsPerPage, Mode=TwoWay}"/>
+                    <Label Text="{Binding MinAndroidApi, StringFormat='Минимальный Android API: {0}'}"/>
+                    <Slider Minimum="21" Maximum="36" Value="{Binding MinAndroidApi, Mode=TwoWay}"/>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Пре-релизы и беты" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding IncludePrereleases, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Скрывать форки" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding HideForks, Mode=TwoWay}"/></Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- БЕЗОПАСНОСТЬ -->
+            <Border StrokeShape="RoundRectangle 20" Padding="16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="🛡 Безопасность" FontSize="18" FontAttributes="Bold"/>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Автопроверка VirusTotal" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding AutoVirusTotal, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Считать SHA-256" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding AutoSha256, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Предупреждать о непроверенных APK" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding WarnUnverified, Mode=TwoWay}"/></Grid>
+                    <Entry Placeholder="Ключ VirusTotal API" IsPassword="True" Text="{Binding VirusTotalKey, Mode=TwoWay}"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- ЗАГРУЗКИ И ОБНОВЛЕНИЯ -->
+            <Border StrokeShape="RoundRectangle 20" Padding="16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="⬇ Загрузки и обновления" FontSize="18" FontAttributes="Bold"/>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Только по Wi-Fi" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding WifiOnly, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Подтверждать скачивание" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding ConfirmBeforeDownload, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Предлагать установку после загрузки" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding OfferInstallAfterDownload, Mode=TwoWay}"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Уведомления" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding Notifications, Mode=TwoWay}"/></Grid>
+                    <Label Text="Проверка обновлений"/>
+                    <Picker x:Name="IntervalPicker" SelectedItem="{Binding UpdateCheckInterval, Mode=TwoWay}"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- ИСТОРИЯ -->
+            <Border StrokeShape="RoundRectangle 20" Padding="16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="🕘 История и отклик" FontSize="18" FontAttributes="Bold"/>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Сохранять историю" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding SaveHistory, Mode=TwoWay}"/></Grid>
+                    <Label Text="{Binding HistoryLimit, StringFormat='Лимит истории: {0}'}"/>
+                    <Slider Minimum="10" Maximum="500" Value="{Binding HistoryLimit, Mode=TwoWay}"/>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Вибрация при действиях" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding Haptics, Mode=TwoWay}"/></Grid>
+                    <Button Text="Очистить историю" Clicked="OnClearHistory"/>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- БЭКАП -->
+            <Border StrokeShape="RoundRectangle 20" Padding="16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="💾 Резервная копия" FontSize="18" FontAttributes="Bold"/>
+                    <Button Text="Экспорт настроек в буфер (JSON)" Clicked="OnExport"/>
+                    <Button Text="Импорт настроек из буфера" Clicked="OnImport"/>
+                    <Button Text="Сбросить всё по умолчанию" Clicked="OnReset" BackgroundColor="#C62828" TextColor="White"/>
+                </VerticalStackLayout>
+            </Border>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
