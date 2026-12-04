@@ -219,7 +219,7 @@ object ApkSearchRepository {
             connectTimeout = TIMEOUT
             readTimeout = TIMEOUT
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "VersionHunterX-Android/13.60")
+            setRequestProperty("User-Agent", "VersionHunterX-Android/13.70")
         }
         try {
             val code = connection.responseCode

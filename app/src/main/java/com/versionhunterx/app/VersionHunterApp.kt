@@ -234,9 +234,11 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
                 }) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Избранное", tint = MaterialTheme.colorScheme.primary) }
             }
             Text(apk.fileName, style = MaterialTheme.typography.bodyMedium)
-            Text("${formatSize(apk.sizeBytes)} · ★ ${apk.stars} · ${apkArchitecture(apk.fileName)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val metadata = "${formatSize(apk.sizeBytes)} · ★ ${apk.stars}" +
+                if (preferences.getBoolean("show_architecture", true)) " · ${apkArchitecture(apk.fileName)}" else ""
+            Text(metadata, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (apk.description.isNotBlank()) Text(apk.description, Modifier.padding(top = 6.dp), maxLines = 2, style = MaterialTheme.typography.bodySmall)
-            if (expanded && apk.releaseNotes.isNotBlank()) Text(apk.releaseNotes, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            if (expanded && preferences.getBoolean("show_release_notes", true) && apk.releaseNotes.isNotBlank()) Text(apk.releaseNotes, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Свернуть" else "Заметки релиза") }
                 TextButton(onClick = {

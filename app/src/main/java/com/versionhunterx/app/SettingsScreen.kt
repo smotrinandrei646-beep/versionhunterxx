@@ -16,8 +16,7 @@ fun SettingsScreen(preferences: SharedPreferences) {
         Triple("wifi_only", "Загружать только по Wi-Fi", true),
         Triple("save_history", "Сохранять историю поиска", true),
         Triple("notify_downloads", "Уведомления о завершении загрузки", true),
-        Triple("show_architecture", "Показывать архитектуру APK", true),
-        Triple("confirm_download", "Подтверждать загрузку APK", false),
+        Triple("show_architecture", "Показывать архитектуру из имени файла", true),
         Triple("show_release_notes", "Показывать заметки релиза", true)
     )
     Column(Modifier.fillMaxSize().padding(18.dp)) {
