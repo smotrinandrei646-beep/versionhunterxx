@@ -1,4 +1,4 @@
-# VersionHunterX 13.70 — APK Radar
+# VersionHunterX 13.80 — APK Radar
 
 VersionHunterX is a native Android application built with Kotlin, Jetpack Compose and Material 3. It searches **APK files attached to public releases** and the F-Droid repository index.
 
@@ -44,6 +44,8 @@ VersionHunterX is a native Android application built with Kotlin, Jetpack Compos
 - Enable or disable completion notifications.
 - Show or hide filename-based architecture labels.
 - Show or hide release notes.
+- Export a local JSON backup of settings, favorites, search history and saved SHA-256 values.
+- Restore a validated VersionHunterX JSON backup without deleting existing local data.
 
 ## Important limitations
 
@@ -56,6 +58,7 @@ VersionHunterX is a native Android application built with Kotlin, Jetpack Compos
 - SHA-256 identifies a file; it is not a malware scan and does not prove that an APK is safe.
 - VirusTotal opens an external lookup page. VersionHunterX does not upload APK files to VirusTotal.
 - Release APKs are unsigned unless signing secrets are configured in GitHub Actions.
+- Backup export is manual: the app copies JSON to the clipboard; store it somewhere safe yourself.
 
 ## Build APK with GitHub Actions
 
