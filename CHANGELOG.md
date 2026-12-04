@@ -1,19 +1,16 @@
 # Changelog
 
+## 14.4
+- Expanded public repository search to up to 30 projects per source and up to 30 releases per project.
+- Improved F-Droid matching for multi-word queries, Cyrillic, punctuation and Russian ё/е variants.
+- Search results remain restricted to actual APK assets in public releases and F-Droid packages.
+- Android version: 14.4; versionCode: 21.
+
 ## 14.3
-- Добавлен встроенный поиск обновлений через GitHub Releases.
-- Автоматическая проверка при открытии настроек и ручная проверка кнопкой.
-- Показываются версия, описание релиза, имя и размер APK.
-- Загрузка обновления через системный DownloadManager Android.
-- Установка только после подтверждения пользователем в Android.
-- Android versionName: 14.3; versionCode: 20.
+- Added built-in GitHub Releases update checking and Android DownloadManager update downloads.
 
 ## 14.2
-- Добавлена полноценная панель кастомизации: темы, акцентные цвета, карточки, масштаб текста и элементы интерфейса.
-- Настройки оформления применяются сразу и могут быть сброшены.
+- Added Material 3 customization: themes, accent colors, cards, text scale and interface controls.
 
 ## 14.1
-- Добавлен отдельный включаемый режим поиска модифицированных версий.
-- Быстрая панель поиска через 5play, GitHub, Modrinth, CurseForge и общий веб-поиск.
-- Настраиваемые кнопки быстрых запросов.
-- Исправлен Compose ClipboardManager для экспорта CSV.
+- Added external modified-version search shortcuts and fixed CSV clipboard export.
