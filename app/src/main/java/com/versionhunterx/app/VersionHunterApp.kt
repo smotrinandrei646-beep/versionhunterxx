@@ -104,17 +104,21 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
         }
     }
 
-    val visible = remember(results, resultFilter, days, sort) {
+    val abiFilter = remember { mutableStateOf(preferences.getString("abi_filter", "Все") ?: "Все") }
+    val visible = remember(results, resultFilter, days, sort, abiFilter.value) {
         val cutoff = if (days > 0) System.currentTimeMillis() - days.toLong() * 86400000L else 0L
         val filtered = results.filter { apk ->
+            val architecture = apkArchitecture(apk.fileName)
             (resultFilter.isBlank() || apk.fileName.contains(resultFilter, true) || apk.repository.contains(resultFilter, true) || apk.source.contains(resultFilter, true)) &&
-                (cutoff == 0L || (apk.publishedAt.take(10).toLongDate() >= cutoff))
+                (cutoff == 0L || (apk.publishedAt.take(10).toLongDate() >= cutoff)) &&
+                (abiFilter.value == "Все" || architecture == abiFilter.value || architecture == "Универсальный")
         }
         when (sort) {
             "Размер ↓" -> filtered.sortedByDescending { it.sizeBytes }
             "Размер ↑" -> filtered.sortedBy { it.sizeBytes }
             "Название" -> filtered.sortedBy { it.fileName.lowercase(Locale.ROOT) }
             "Источник" -> filtered.sortedBy { it.source }
+            "Звёзды ↓" -> filtered.sortedByDescending { it.stars }
             else -> filtered.sortedByDescending { it.publishedAt }
         }
     }
@@ -147,7 +151,7 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
             Box {
                 OutlinedButton(onClick = { showSort = true }) { Icon(Icons.Default.Sort, null); Spacer(Modifier.width(5.dp)); Text(sort) }
                 DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
-                    listOf("Дата", "Размер ↓", "Размер ↑", "Название", "Источник").forEach { option ->
+                    listOf("Дата", "Размер ↓", "Размер ↑", "Название", "Источник", "Звёзды ↓").forEach { option ->
                         DropdownMenuItem(text = { Text(option) }, onClick = { sort = option; showSort = false })
                     }
                 }
@@ -166,6 +170,18 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
             singleLine = true, label = { Text("Фильтр по найденным APK") },
             leadingIcon = { Icon(Icons.Default.FilterList, null) }
         )
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Все", "Универсальный", "ARM64", "ARMv7", "x86_64", "x86").forEach { architecture ->
+                FilterChip(
+                    selected = abiFilter.value == architecture,
+                    onClick = {
+                        abiFilter.value = architecture
+                        preferences.edit().putString("abi_filter", architecture).apply()
+                    },
+                    label = { Text(architecture) }
+                )
+            }
+        }
         Button(onClick = { runSearch(query) }, modifier = Modifier.fillMaxWidth(), enabled = !loading) {
             if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             else { Icon(Icons.Default.Search, null); Spacer(Modifier.width(8.dp)); Text("Найти APK") }
@@ -178,7 +194,10 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
             }
         }
         if (error.isNotBlank()) Text(error, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error)
-        if (visible.isNotEmpty()) Text("Найдено: ${visible.size} APK", Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.titleSmall)
+        if (visible.isNotEmpty()) {
+            val totalSize = visible.sumOf { it.sizeBytes }
+            Text("Найдено: ${visible.size} APK · общий размер: ${formatSize(totalSize)}", Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.titleSmall)
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             items(visible, key = { it.downloadUrl }) { apk -> ApkCard(apk, preferences) }
         }
@@ -188,9 +207,17 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
 @Composable
 private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferences) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val key = "favorite_${apk.downloadUrl.hashCode()}"
     var favorite by remember(apk.downloadUrl) { mutableStateOf(preferences.getBoolean(key, false)) }
     var expanded by remember(apk.downloadUrl) { mutableStateOf(false) }
+    val repositoryUrl = when (apk.source) {
+        "GitHub" -> "https://github.com/${apk.repository}"
+        "Codeberg" -> "https://codeberg.org/${apk.repository}"
+        "GitLab" -> "https://gitlab.com/${apk.repository}"
+        "F-Droid" -> "https://f-droid.org/packages/${apk.repository}/"
+        else -> apk.downloadUrl
+    }
     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,10 +234,30 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
                 }) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Избранное", tint = MaterialTheme.colorScheme.primary) }
             }
             Text(apk.fileName, style = MaterialTheme.typography.bodyMedium)
-            Text("${formatSize(apk.sizeBytes)} · ★ ${apk.stars}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${formatSize(apk.sizeBytes)} · ★ ${apk.stars} · ${apkArchitecture(apk.fileName)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (apk.description.isNotBlank()) Text(apk.description, Modifier.padding(top = 6.dp), maxLines = 2, style = MaterialTheme.typography.bodySmall)
             if (expanded && apk.releaseNotes.isNotBlank()) Text(apk.releaseNotes, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Свернуть подробности" else "Подробнее о релизе") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Свернуть" else "Заметки релиза") }
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repositoryUrl))) }
+                        .onFailure { Toast.makeText(context, "Не удалось открыть страницу источника.", Toast.LENGTH_SHORT).show() }
+                }) { Text("Репозиторий") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    clipboard.setText(AnnotatedString(apk.downloadUrl))
+                    Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Ссылка")
+                }
+                OutlinedButton(onClick = {
+                    val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, apk.downloadUrl)
+                    context.startActivity(Intent.createChooser(share, "Поделиться APK"))
+                }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Поделиться")
+                }
+            }
             Button(onClick = { enqueueApk(context, apk, preferences) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp)); Text("Скачать APK")
             }
@@ -346,6 +393,18 @@ private fun enqueueApk(context: Context, apk: ApkRelease, preferences: android.c
         Toast.makeText(context, "Загрузка добавлена · #$id", Toast.LENGTH_LONG).show()
     } catch (e: Exception) {
         Toast.makeText(context, e.message ?: "Ошибка загрузки", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun apkArchitecture(fileName: String): String {
+    val name = fileName.lowercase(Locale.ROOT)
+    return when {
+        listOf("universal", "all-abi", "all_arch", "noarch").any { it in name } -> "Универсальный"
+        listOf("arm64", "aarch64", "arm64-v8a").any { it in name } -> "ARM64"
+        listOf("armeabi-v7a", "armv7", "arm32").any { it in name } -> "ARMv7"
+        listOf("x86_64", "x64").any { it in name } -> "x86_64"
+        listOf("x86", "i686").any { it in name } -> "x86"
+        else -> "Не указана"
     }
 }
 

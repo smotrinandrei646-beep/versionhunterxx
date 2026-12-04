@@ -15,7 +15,10 @@ fun SettingsScreen(preferences: SharedPreferences) {
         Triple("include_prereleases", "Показывать предварительные релизы", false),
         Triple("wifi_only", "Загружать только по Wi-Fi", true),
         Triple("save_history", "Сохранять историю поиска", true),
-        Triple("notify_downloads", "Уведомления о завершении загрузки", true)
+        Triple("notify_downloads", "Уведомления о завершении загрузки", true),
+        Triple("show_architecture", "Показывать архитектуру APK", true),
+        Triple("confirm_download", "Подтверждать загрузку APK", false),
+        Triple("show_release_notes", "Показывать заметки релиза", true)
     )
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium)
@@ -33,7 +36,9 @@ fun SettingsScreen(preferences: SharedPreferences) {
         }
         }
         Spacer(Modifier.height(12.dp))
-        Text("История поиска", style = MaterialTheme.typography.titleMedium)
+        Text("Фильтры поиска", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+        Text("Архитектура и сортировка сохраняются автоматически на экране поиска.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("История поиска", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         TextButton(onClick = { preferences.edit().remove("search_history").apply(); revision++ }) { Text("Очистить историю") }
         Text("Избранное и контрольные суммы загрузок не удаляются при сбросе этих параметров.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

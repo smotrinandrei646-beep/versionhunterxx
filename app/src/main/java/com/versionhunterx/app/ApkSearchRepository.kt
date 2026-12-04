@@ -3,7 +3,6 @@ package com.versionhunterx.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,15 +35,30 @@ object ApkSearchRepository {
         require(query.isNotBlank()) { "Введите название приложения или owner/repo." }
         require(sources.isNotEmpty()) { "Выберите хотя бы один источник поиска." }
         val jobs = sources.map { source ->
-            when (source) {
-                "GitHub" -> async { searchGitHub(query, includePrereleases) }
-                "Codeberg" -> async { searchCodeberg(query, includePrereleases) }
-                "GitLab" -> async { searchGitLab(query, includePrereleases) }
-                "F-Droid" -> async { searchFdroid(query) }
-                else -> async { emptyList() }
+            async {
+                try {
+                    val found = when (source) {
+                        "GitHub" -> searchGitHub(query, includePrereleases)
+                        "Codeberg" -> searchCodeberg(query, includePrereleases)
+                        "GitLab" -> searchGitLab(query, includePrereleases)
+                        "F-Droid" -> searchFdroid(query)
+                        else -> emptyList()
+                    }
+                    source to Result.success(found)
+                } catch (error: Exception) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    source to Result.failure<List<ApkRelease>>(error)
+                }
             }
         }
-        val results = jobs.awaitAll().flatten()
+        val outcomes = jobs.awaitAll()
+        val results = outcomes.mapNotNull { it.second.getOrNull() }.flatten()
+        val failures = outcomes.mapNotNull { (source, result) ->
+            result.exceptionOrNull()?.let { "$source: ${it.message ?: "ошибка источника"}" }
+        }
+        if (results.isEmpty() && failures.isNotEmpty()) {
+            throw IllegalStateException("Не удалось получить результаты. ${failures.joinToString(" · ")}")
+        }
         results.distinctBy { it.downloadUrl }.sortedByDescending { it.publishedAt }
     }
 
@@ -160,7 +174,7 @@ object ApkSearchRepository {
             val item = packages.optJSONObject(packageId) ?: continue
             val name = item.optString("name", packageId)
             val summary = item.optString("summary")
-            if (!packageId.contains(needle) && !name.contains(needle, true) && !summary.contains(needle, true)) continue
+            if (!packageId.contains(needle, true) && !name.contains(needle, true)) continue
             val versionsObject = item.optJSONObject("versions")
             val versionsArray = item.optJSONArray("versions")
             val versions = mutableListOf<JSONObject>()
