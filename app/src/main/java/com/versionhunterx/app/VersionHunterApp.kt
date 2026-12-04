@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -127,6 +129,19 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
             else -> filtered.sortedByDescending { it.publishedAt }
         }
     }
+    val csvFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            runCatching {
+                val output = context.contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("Не удалось открыть файл для записи.")
+                output.bufferedWriter(Charsets.UTF_8).use { it.write(buildApkCsv(visible)) }
+            }.onSuccess {
+                Toast.makeText(context, "CSV-файл сохранён", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, it.message ?: "Не удалось сохранить CSV", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
@@ -214,12 +229,14 @@ private fun SearchPage(preferences: android.content.SharedPreferences, modifier:
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Найдено: ${visible.size} APK · ${formatSize(totalSize)}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = {
-                    val header = listOf("Источник", "Репозиторий", "Версия", "Дата", "Файл", "Размер_байт", "Архитектура", "Ссылка")
-                    val rows = visible.map { apk -> listOf(apk.source, apk.repository, apk.version, apk.publishedAt, apk.fileName, apk.sizeBytes.toString(), apkArchitecture(apk.fileName), apk.downloadUrl) }
-                    val csv = (listOf(header) + rows).joinToString("\n") { row -> row.joinToString(",") { csvCell(it) } }
-                    clipboard.setText(AnnotatedString(csv))
+                    clipboard.setText(AnnotatedString(buildApkCsv(visible)))
                     Toast.makeText(context, "CSV скопирован · ${visible.size} строк", Toast.LENGTH_SHORT).show()
                 }) { Icon(Icons.Default.TableView, null); Spacer(Modifier.width(4.dp)); Text("CSV") }
+                TextButton(onClick = { csvFileLauncher.launch("VersionHunterX-results.csv") }) {
+                    Icon(Icons.Default.Save, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Файл")
+                }
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
@@ -293,6 +310,7 @@ private fun ApkCard(apk: ApkRelease, preferences: android.content.SharedPreferen
 
 @Composable
 private fun FavoritesPage(preferences: android.content.SharedPreferences, modifier: Modifier = Modifier, onSearch: () -> Unit) {
+    val context = LocalContext.current
     var revision by remember { mutableIntStateOf(0) }
     DisposableEffect(preferences) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -307,6 +325,10 @@ private fun FavoritesPage(preferences: android.content.SharedPreferences, modifi
     }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Избранное", style = MaterialTheme.typography.headlineMedium)
+        if (favorites.isNotEmpty()) {
+            FavoriteUpdatesPanel(favorites) { update -> enqueueApk(context, update, preferences) }
+            Spacer(Modifier.height(10.dp))
+        }
         if (favorites.isEmpty()) {
             Text("Здесь будут сохранённые APK.", Modifier.padding(top = 18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onSearch, Modifier.padding(top = 12.dp)) { Text("Перейти к поиску") }
@@ -434,6 +456,18 @@ private fun isCompatibleWithDevice(fileName: String): Boolean {
         "x86_64" -> supported.any { it.contains("x86_64") }
         "x86" -> supported.any { it == "x86" || it == "i686" }
         else -> true
+    }
+}
+
+
+private fun buildApkCsv(apks: List<ApkRelease>): String {
+    val header = listOf("Источник", "Репозиторий", "Версия", "Дата", "Файл", "Размер_байт", "Архитектура", "Ссылка")
+    val rows = apks.map { apk ->
+        listOf(apk.source, apk.repository, apk.version, apk.publishedAt, apk.fileName,
+            apk.sizeBytes.toString(), apkArchitecture(apk.fileName), apk.downloadUrl)
+    }
+    return (listOf(header) + rows).joinToString("\n") { row ->
+        row.joinToString(",") { csvCell(it) }
     }
 }
 

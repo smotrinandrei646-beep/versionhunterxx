@@ -278,9 +278,14 @@ private fun inspectApkFile(context: Context, uri: Uri): ApkAudit {
             }
         }
 
+        val signatureFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
         val packageInfo = context.packageManager.getPackageArchiveInfo(
             temporary.absolutePath,
-            PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES
+            PackageManager.GET_PERMISSIONS or signatureFlag
         ) ?: throw IllegalArgumentException("Файл не распознан как корректный APK.")
 
         val application = packageInfo.applicationInfo

@@ -1,5 +1,12 @@
 # Changelog
 
+## 16.0
+- Added a release watcher for saved projects and one-tap download of detected newer APK releases.
+- Added CSV export to a file through Android's system document picker.
+- Improved Android APK signature-certificate metadata reading.
+- Android version: 16.0; versionCode: 24.
+
+
 ## 15.0
 - Added APK Lab for local APK metadata and requested-permission inspection.
 - Added local SHA-256 and signing-certificate fingerprints.

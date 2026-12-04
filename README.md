@@ -1,4 +1,4 @@
-# VersionHunterX 15.0 — APK Radar
+# VersionHunterX 16.0 — APK Radar
 
 Native Android app built with Kotlin, Jetpack Compose and Material 3.
 
@@ -27,6 +27,12 @@ Native Android app built with Kotlin, Jetpack Compose and Material 3.
 - Added VirusTotal hash lookup without uploading the APK file.
 - Added direct JSON backup save/restore through Android's system file picker.
 - Inspection is local and does not install or execute the selected APK.
+
+## Version 16.0 — Release Radar and exports
+- Added a release watcher for favorited projects across GitHub, Codeberg, GitLab and F-Droid.
+- Checks up to 8 unique favorite projects per run and offers one-tap download of a newer APK release.
+- Added CSV file export for current search results using Android's system file picker; clipboard export remains available.
+- Improved signing-certificate extraction using the platform signing-certificate flag on Android 9 and newer.
 
 ## Main features
 - GitHub, Codeberg, GitLab and F-Droid search.
