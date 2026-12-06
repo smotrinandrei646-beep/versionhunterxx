@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="VersionHunterX.LockPage"
+             NavigationPage.HasNavigationBar="False"
+             Shell.NavBarIsVisible="False">
+    <Grid RowDefinitions="*,Auto,Auto,Auto,*" Padding="24" RowSpacing="18">
+        <Label Text="🔐" FontSize="56" HorizontalOptions="Center" VerticalOptions="End" />
+        <Label x:Name="Prompt" Grid.Row="1" HorizontalOptions="Center" FontSize="18" HorizontalTextAlignment="Center" />
+        <Label x:Name="Dots" Grid.Row="2" HorizontalOptions="Center" FontSize="32" CharacterSpacing="8" />
+        <Grid x:Name="Pad" Grid.Row="3" ColumnSpacing="14" RowSpacing="14" WidthRequest="300" HorizontalOptions="Center" />
+        <Button x:Name="CancelBtn" Grid.Row="4" Text="Отмена" BackgroundColor="Transparent" VerticalOptions="Start" HorizontalOptions="Center" Clicked="OnCancel" />
+    </Grid>
+</ContentPage>

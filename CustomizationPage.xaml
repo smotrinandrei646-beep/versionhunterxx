@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="VersionHunterX.CustomizationPage"
+             Title="Кастомизация">
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="14">
+            <VerticalStackLayout x:Name="HeaderHost" />
+            <SearchBar x:Name="Search" Placeholder="Поиск по настройкам…" TextChanged="OnSearchChanged" />
+            <VerticalStackLayout x:Name="ResultHost" Spacing="8" IsVisible="False" />
+            <VerticalStackLayout x:Name="MainHost" Spacing="14">
+                <Label x:Name="PresetsTitle" />
+                <FlexLayout x:Name="PresetPanel" Wrap="Wrap" />
+                <Label x:Name="CategoriesTitle" />
+                <VerticalStackLayout x:Name="CategoryHost" Spacing="8" />
+                <Label x:Name="ToolsTitle" />
+                <VerticalStackLayout x:Name="ToolsHost" Spacing="8" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
